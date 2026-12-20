@@ -37,6 +37,12 @@
 - 运行设备树中三个节点均为 `okay`。DRM 报告 HDMI-A-1 为 `connected`、DP-1 为 `disconnected`，本地 seat0 存在用户会话。CAM0 为 `sony,imx415-dev`，模式索引 10，I²C 设备 `1-001a` 绑定 `imx415_dev`。
 - 本次归档仅复核配置和绑定。下表的 720p90 彩色采集记录早于此次 HDMI 故障，修复后实际取流和帧率仍待复测。
 
+### 12 号问题防复发进度
+
+2026-12-20 增加 [更新后恢复钩子](../tools/zzz-imx415-overlay) 和 [回归测试](../tools/test-overlay-guard.py)。已有环境可执行 `make overlay` 和 `sudo bash install-dev.sh --overlay-guard` 单独启用。普通安装在更新 initramfs 前先部署保护。
+
+已用本板当前 uEnv 和实际 DTB、DTBO 做只读试合并。临时目录中模拟缺失后成功恢复，6 个插件合并通过。重复执行、缺失依赖、错误模式、停用自定义插件、默认模式和 run-parts 顺序均通过。待管理员安装及下一次真实更新后确认 HDMI 和 CAM0 取流，再关闭 #12。
+
 ## 采集验收记录
 
 | 日期 | 模式 | 帧数 | 稳定帧率 | 备注 |

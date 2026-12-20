@@ -16,6 +16,21 @@
 
 **更新 initramfs 后、重启前请检查 uEnv 引用的所有 DTBO。** 当前镜像可能重建整个 overlay 目录，缺失自定义 CAM0 插件会导致 U-Boot 回退到基础设备树，影响 HDMI 输出。
 
+### 防止更新 initramfs 后丢失 CAM0 插件（#12）
+
+已使用本仓库启动的 LubanCat-4 可在仓库根目录单独安装保护，立即检查当前配置，无需重启。
+
+```bash
+make overlay
+sudo bash install-dev.sh --overlay-guard
+```
+
+常规安装也会部署该钩子。安装器先试合并，再缓存两份自定义 DTBO 至 `/usr/local/share/imx415-lubancat/`。系统运行 `zz-update-firmware` 后，`/etc/initramfs/post-update.d/zzz-imx415-overlay` 按 uEnv 选择要补回的文件，并用 fdtoverlay 和 fdtget 复查整个插件链。恢复原厂 uEnv 后，钩子会跳过未启用的自定义插件。
+
+出现校验失败时，先按报错检查缺失文件和设备树兼容性，修好后执行 `sudo /etc/initramfs/post-update.d/zzz-imx415-overlay` 复核，成功后再重启。更新到其他内核版本还需单独确认模块匹配。若更新在厂商脚本执行中途被中断，需手动检查启动分区。
+
+在已配置 720p90 的板上，可运行 `python3 tools/test-overlay-guard.py` 在临时目录模拟插件丢失和恢复。
+
 ## 在 LubanCat-4 上独立编译测试模块
 
 当前板卡安装了 `linux-headers-6.1.172`，其中包含内核配置和 `Module.symvers`。

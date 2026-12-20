@@ -1,0 +1,92 @@
+#!/usr/bin/python3
+"""Restore the selected CAM0 overlay after LubanCat's zz-update-firmware."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+FIRMWARE = Path('/boot/firmware')
+CACHE = Path('/usr/local/share/imx415-lubancat')
+PREFIX = 'rk3588s-lubancat-4-cam0-imx415-'
+HD = PREFIX + '1280x720-90fps-dev-overlay.dtbo'
+MANAGED = {HD, PREFIX + 'dev-overlay.dtbo'}
+CAM = '/i2c@fea90000/dcphy0-imx415@1a'
+
+
+def verify(base, overlays, selected):
+    with tempfile.TemporaryDirectory() as tmp:
+        merged = Path(tmp) / 'merged.dtb'
+        subprocess.run(['fdtoverlay', '-i', base, '-o', merged, *overlays], check=True)
+
+        def expect(node, prop, value, kind='s'):
+            actual = subprocess.check_output(
+                ['fdtget', '-t', kind, merged, node, prop], text=True).strip()
+            if actual != value:
+                raise ValueError(f'{node} {prop}: expected {value}, got {actual}')
+
+        for overlay in overlays:
+            if '-hdmi0-' in overlay.name:
+                expect('/hdmi@fde80000', 'status', 'okay')
+            if '-dp0-' in overlay.name:
+                expect('/dp@fde50000', 'status', 'okay')
+        expect(CAM, 'status', 'okay')
+        expect(CAM, 'compatible', 'sony,imx415-dev')
+        if selected.name == HD:
+            expect(CAM, 'rockchip,imx415-capture-mode', '10', 'i')
+            expect(CAM, 'rockchip,camera-module-lens-name', 'IR0147-50IRC-8M-F20-720p90')
+
+
+def restore(firmware, cache, config, check_only=False):
+    lines = config.read_text().splitlines()
+    overlays = [firmware / line.split('=', 1)[1].strip().lstrip('/')
+                for line in lines if line.startswith('dtoverlay=')]
+    managed = [p for p in overlays if p.name in MANAGED]
+    if not managed:
+        return
+    if len(managed) != 1 or managed[0].parent != firmware / 'dtb/overlay':
+        raise ValueError('Expected one CAM0 development overlay in /dtb/overlay')
+    selected = managed[0]
+    bases = [line.split('=', 1)[1].strip() for line in lines if line.startswith('fdtfile=')]
+    if len(bases) != 1:
+        raise ValueError('Expected one fdtfile in uEnv')
+    base = firmware / 'dtbs/rockchip' / bases[0]
+    source = cache / selected.name
+    for path in [base, source, *overlays]:
+        if path != selected and not path.is_file():
+            raise FileNotFoundError(path)
+    data = source.read_bytes()
+    if check_only:
+        verify(base, [source if p == selected else p for p in overlays], selected)
+        return
+    if not selected.is_file() or selected.read_bytes() != data:
+        verify(base, [source if p == selected else p for p in overlays], selected)
+        with tempfile.TemporaryDirectory(dir=selected.parent) as tmp:
+            staged = Path(tmp) / selected.name
+            staged.write_bytes(data)
+            staged.chmod(0o644)
+            staged.replace(selected)
+        os.sync()
+        print('Restored', selected)
+    verify(base, overlays, selected)
+    print(f'Verified {len(overlays)} overlays including {selected.name}')
+
+
+if __name__ == '__main__':
+    # run-parts supplies the kernel version and initrd path during normal updates.
+    config = FIRMWARE / 'uEnv/uEnv-lubancat-4.txt'
+    check_only = len(sys.argv) == 4 and sys.argv[1] == '--check-source'
+    if check_only:
+        config = Path(sys.argv[2])
+        cache = Path(sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == '--config':
+        config = Path(sys.argv[2])
+    elif any(subprocess.run(['systemd-detect-virt', '--quiet', flag]).returncode == 0
+             for flag in ('--container', '--chroot')):
+        sys.exit(0)
+    try:
+        if not FIRMWARE.is_mount():
+            raise ValueError('Firmware partition is not mounted')
+        restore(FIRMWARE, cache if check_only else CACHE, config, check_only)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f'IMX415 overlay verification failed: {error}. Check uEnv before reboot.')
