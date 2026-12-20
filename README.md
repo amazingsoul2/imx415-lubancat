@@ -9,6 +9,8 @@
 
 ## 板端验证与故障跟踪
 
+**30 分钟 720p90 连续采集已通过。** 162,011 帧，平均 90.005 FPS，ISP ErrCnt=0，未检出黑帧或重复抽样，最高温度 61.0°C。详见[稳定性测试记录](问题记录/README.md#720p90-连续采集-30-分钟2026-12-20)。
+
 720p90 使用 `--720p90-no-lsc`，系统 3A 两轮短测为 90.99 和 89.01 FPS，均输出可辨识的 NV12 彩色画面。两份 IQ 配置由 `tools/` 下的脚本基于板载 1080p IQ 生成。
 
 - [问题记录与实测结果](问题记录/README.md) · [GitHub Issues](https://github.com/amazingsoul2/imx415-lubancat/issues)
