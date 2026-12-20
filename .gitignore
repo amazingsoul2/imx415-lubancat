@@ -7,3 +7,8 @@
 *.dtb
 Module.symvers
 modules.order
+
+# 本地现场数据及含网络地址的原始复盘
+/问题记录/*.log
+/问题记录/isp-test-*.png
+/问题记录/鲁班猫4_HDMI黑屏故障复盘与修复记录.md

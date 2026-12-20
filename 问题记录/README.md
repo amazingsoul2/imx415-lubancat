@@ -1,0 +1,56 @@
+# IMX415 开发问题与解决方案
+
+环境为 LubanCat-4 V1（RK3588S）、Linux 6.1.172、CAM0 I²C `1-001a`、MIPI CSI-2 4 Lane。驱动源自野火 6.1.99，测试模块名 `imx415_dev`。此目录持续记录问题、复现证据、解决方案和实测结果。状态以硬件验证为准。
+
+## 2026-12-18 至 12-20 问题汇总
+
+| 编号 | 问题 | 原因与解决方案 | 状态 |
+| --- | --- | --- | --- |
+| [01](https://github.com/amazingsoul2/imx415-lubancat/issues/1) | 原厂驱动内置，无法直接卸载替换 | `CONFIG_VIDEO_IMX415=y`。通过匹配的内核头文件和 `Module.symvers` 构建独立 `imx415_dev.ko`，采用独立设备树 compatible `sony,imx415-dev`。 | 已验证编译、开机加载 |
+| [02](https://github.com/amazingsoul2/imx415-lubancat/issues/2) | 外部模块缺少 Rockchip 私有头文件 | 板上关闭摄像头快启和 `CONFIG_VIDEO_CAM_SLEEP_WAKEUP`。按内核配置条件编译相关代码，使用 `make CC=aarch64-linux-gnu-gcc all overlay`。 | 已验证 |
+| [03](https://github.com/amazingsoul2/imx415-lubancat/issues/3) | 热解绑、重绑导致内核 Oops | 芯片 ID 读取成功，随后 DPHY 报 `No link between dphy and sensor`，CIF `rkcif_set_default_fmt()` 访问无效地址。重启恢复，改为启动时加载模块，独立 overlay 选择驱动，并通过 `initcall_blacklist=rkcif_clr_unready_dev,rkisp_clr_unready_dev` 保留 notifier。 | 冷启动方案已验证，热切换仍不适用 |
+| [04](https://github.com/amazingsoul2/imx415-lubancat/issues/4) | Codex 无法 sudo 安装模块 | 执行进程 `NoNewPrivs=1`，sudo 被系统拒绝。提供 `install-dev.sh`，由板上终端执行管理员安装，自动备份启动配置、更新 initramfs 并安装 overlay。 | 已验证安装 |
+| [05](https://github.com/amazingsoul2/imx415-lubancat/issues/5) | `update-initramfs` 固件警告 | `xc2028`、`xc4000` 相关固件缺失。`lsinitramfs /boot/firmware/initrd.img` 实际包含 `imx415_dev.ko`。 | 安装成功 |
+| [06](https://github.com/amazingsoul2/imx415-lubancat/issues/6) | 1080p 开流误报 `write reg array error` | 1080p 的 `global_reg_list` 允许为空。启动路径仅写入存在的全局表，必需的空表返回 `-EINVAL`。 | 00.01.09 已修复，720p 开流日志正常 |
+| [07](https://github.com/amazingsoul2/imx415-lubancat/issues/7) | 模式选择可能越界、HDR 选择被覆盖、ioctl 使用未初始化变量 | Probe 校验 lane 数、`capture_mode` 索引；HDR 路径保留查找结果；ioctl 初始化模式索引。 | 已编译，720p 实际启流通过；HDR 和异常参数未专项验证 |
+| [08](https://github.com/amazingsoul2/imx415-lubancat/issues/8) | 720p90 原有表为 2 Lane | 新增基于 1080p60 RAW10 时钟及 MIPI 参数的 4 Lane 模式，HMAX 550、VMAX 1500，模式索引 10，传感器 1284×720，裁剪后 1280×720。新增 overlay 和 `install-dev.sh --720p90`。 | 90 FPS 实测通过，彩色输出见 10 |
+| [09](https://github.com/amazingsoul2/imx415-lubancat/issues/9) | 采集启动时开发板意外关机 | 12月19日 13:20:38 开流，13:20:39 自动曝光、增益调整后日志突然中断。pstore 为空，未发现已记录的 Panic/Oops。随后三轮监控测试未复现，供电瞬态异常仍是待验证假设。 | 待定位，见监测日志 |
+| [10](https://github.com/amazingsoul2/imx415-lubancat/issues/10) | 720p90 预览黑屏 | CIF `/dev/video0` RAW10 帧有可辨识场景，ISP `/dev/video11` 和 `/dev/video12` 的 NV12 亮度平面全为 0。CSI memory mode 改为 word-low 无效。临时映射 720p no-lsc IQ 后 10 帧均有亮度和色度变化。恢复 1080p IQ 后 10 帧全黑。已修改 overlay 和安装流程，使用 --720p90-no-lsc。 | 重启后两轮彩色验收通过，见 720p90 彩色图像记录 |
+| [11](https://github.com/amazingsoul2/imx415-lubancat/issues/11) | `rkisp_demo` 意外停止 | 诊断工具在 `start_capturing()` 中触发 `Assertion 'rkisp.sensor_subdev' failed`，当前媒体拓扑无法满足其旧接口假设。已退出程序并确认驱动仍绑定。以后使用 `v4l2-ctl`、`media-ctl` 和 `rkaiq_3A_server` 相关诊断。 | 已定位应用层异常 |
+| [12](https://github.com/amazingsoul2/imx415-lubancat/issues/12) | [HDMI 无信号，系统仍可经 SSH 登录](HDMI黑屏故障复盘.md) | uEnv 引用的 CAM0 720p90 自定义 DTBO 缺失，U-Boot 回退到基础 DTB，HDMI 被禁用。补回同名文件，按启动顺序合并验证后重启。 | 用户确认桌面恢复，复核 HDMI connected |
+| [13](https://github.com/amazingsoul2/imx415-lubancat/issues/13) | 有线网络间歇性超时 | 拔下 HDMI 后两轮 Ping 仍丢包 50% 和 40%。临时改用同一手机热点完成 SSH 排查。 | 有线丢包原因待查，供电影响待验证 |
+
+## 12 号问题补充核查（2026-12-20）
+
+[HDMI 故障复盘](HDMI黑屏故障复盘.md)第 3.5 节列出插件检查方法，第 4.2 至 4.3 节提供离线合并和单文件恢复命令。故障时显示器提示无信号，DRM 缺少 HDMI 连接器，VOP2 报 `No crtc register`。若桌面正常、只有摄像头预览为黑帧，参见第 10 项。
+
+### 自定义 DTBO 消失的可能原因
+
+- 板上 `/var/log/dpkg.log` 显示，20:57:53 开始处理 `initramfs-tools` 触发器，20:58:15 完成。基础 DTB 和 HDMI DTBO 的修改时间均为 20:58:14，启动分区 initrd.img 为 20:58:15。
+- `/etc/initramfs/post-update.d/zz-update-firmware` 第 29–37 行从内核包目录复制设备树。当其中存在 rockchip/overlay 时，脚本删除启动分区的整个 `/boot/firmware/dtb/overlay`，再移入内核包的 overlay 目录。当前 `/usr/lib/linux-image-6.1.172/rockchip/overlay` 只有 CAM0 IMX415 的 1080p60 和 4K30 官方文件，缺少自定义 720p90 文件。
+- 时间和脚本行为高度吻合，最可能是此次 initramfs 更新覆盖了自定义插件。缺少当时的文件删除审计记录，具体发起更新的命令仍待确认。`boot.cmd` 第 41–45 行显示插件加载失败会重载基础 DTB，因此缺失摄像头插件也会影响显示。
+- 项目 `install-dev.sh` 第 109、121 行先更新 initramfs，再补装自定义 DTBO。后续系统单独更新 initramfs 时也要在重启前核查 uEnv 的全部引用，尤其是最后一条 CAM0 自定义插件，并按原顺序执行离线合并。
+
+### 修复后复核
+
+- 项目和启动分区的自定义 DTBO 哈希均与复盘第 4.3 节一致。按 uEnv 顺序从启动分区取全部 6 个插件离线合并成功。基础 DTB 的 HDMI 状态为 `disabled`，合并后 HDMI、DP、CAM0 均为 `okay`。
+- 运行设备树中三个节点均为 `okay`。DRM 报告 HDMI-A-1 为 `connected`、DP-1 为 `disconnected`，本地 seat0 存在用户会话。CAM0 为 `sony,imx415-dev`，模式索引 10，I²C 设备 `1-001a` 绑定 `imx415_dev`。
+- 本次归档仅复核配置和绑定。下表的 720p90 彩色采集记录早于此次 HDMI 故障，修复后实际取流和帧率仍待复测。
+
+## 采集验收记录
+
+| 日期 | 模式 | 帧数 | 稳定帧率 | 备注 |
+| --- | --- | --- | --- | --- |
+| 12-18 | 1080p60 | 600 × 2 | 60.00 / 59.99 FPS | 启动各丢 1 个缓冲区，ISP ErrCnt=0；没有验证像素内容 |
+| 12-19 | 720p90 | 900 | 90.00 FPS | 启动丢 1 个缓冲区，ISP ErrCnt=0 |
+| 12-19 | 720p90 | 900 / 2700 / 5400 | 90.00 FPS | 丢帧分别 1、1、3；峰值温度分别 85.0、87.7、85.9°C；ISP ErrCnt=0，无 Oops 或关机 |
+| 12-20 | 720p90，安装 no-lsc 后 | 跳过 90，保存 10 | 短测显示 91.00 FPS | 丢 1 个缓冲区，10 帧全黑，LSC 状态待核实 |
+| 12-20 | 720p90 临时映射 no-lsc | 跳过 90，保存 10 | 91.00 FPS | Y 0–255，UV 44–202，ErrCnt=0 |
+| 12-20 | 恢复系统 3A | 跳过 90，保存 10 | 89.01 FPS | 再现纯黑，ErrCnt=0 |
+| 12-20 | 720p90 重启后系统 3A，no-lsc | 10 × 2 | 90.99 / 89.01 FPS（短测） | 每轮丢 1 个缓冲区，ErrCnt=0，两张末帧均可辨识现场颜色 |
+
+温度监控原始记录仅保留在本地 `imx415-shutdown-diagnostic.log`。板载温度阈值为 75°C 和 85°C 被动散热、115°C Linux 临界温度、120°C 硬件关断温度。用户态能读取的是电源配置值，尚无输入端实际电压波形，因此不能确认供电异常。后续复现时同时记录采集、温度、内核日志，必要时实测板卡输入电压。
+
+## 后续排查记录
+
+见 [720p90 彩色图像输出](720p90彩色图像.md)。新问题和已有问题的变化在本目录续记，明确区分已验证结果与候选方案。

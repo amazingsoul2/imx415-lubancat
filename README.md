@@ -3,9 +3,146 @@
 在 RK3588S 的 CAM0 上开发 IMX415 驱动。`lubancat-base` 标记野火原始代码，`main` 保存自己的修改。源码取自 [LubanCat/kernel 的 lbc-develop-6.1 分支提交 7020846](https://github.com/LubanCat/kernel/tree/702084600d7412132ab92c93906abd2da41c9d3d)。驱动采用 GPL-2.0，许可文本见 [COPYING](COPYING)。
 
 - [传感器驱动](drivers/media/i2c/imx415.c) 包含寄存器表、模式选择和 V4L2 控制。
-- [CAM0 设备树](arch/arm64/boot/dts/rockchip/overlay/) 包含 1080p60 和 4K30 两个 overlay。
+- [CAM0 设备树](arch/arm64/boot/dts/rockchip/overlay/) 包含 1080p60、4K30、实验性 720p90 和独立测试模块匹配所需的 overlay。
 
-仓库保留内核相对路径，编译需要匹配的内核源码、配置和构建环境。上游快照为 6.1.99，板上内核为 6.1.172，编译前需核对差异。当前 CAM0 使用 4 Lane。源码里的 720p90 配置位于 2 Lane 模式表，尚待板上验证。
+仓库保留内核相对路径，编译需要匹配的内核配置和构建环境。上游快照为 6.1.99，板上内核为 6.1.172，编译前需核对差异。当前 CAM0 使用 4 Lane。
+
+## 板端验证与故障跟踪
+
+720p90 使用 `--720p90-no-lsc`，系统 3A 两轮短测为 90.99 和 89.01 FPS，均输出可辨识的 NV12 彩色画面。两份 IQ 配置由 `tools/` 下的脚本基于板载 1080p IQ 生成。
+
+- [问题记录与实测结果](问题记录/README.md) · [GitHub Issues](https://github.com/amazingsoul2/imx415-lubancat/issues)
+- [彩色画面排查](问题记录/720p90彩色图像.md) · [HDMI 无信号恢复步骤](问题记录/HDMI黑屏故障复盘.md)
+
+**更新 initramfs 后、重启前请检查 uEnv 引用的所有 DTBO。** 当前镜像可能重建整个 overlay 目录，缺失自定义 CAM0 插件会导致 U-Boot 回退到基础设备树，影响 HDMI 输出。
+
+## 在 LubanCat-4 上独立编译测试模块
+
+当前板卡安装了 `linux-headers-6.1.172`，其中包含内核配置和 `Module.symvers`。
+在仓库根目录执行以下命令：
+
+```bash
+make CC=aarch64-linux-gnu-gcc all overlay
+modinfo ./imx415_dev.ko
+```
+
+测试模块的 I²C 驱动名为 `imx415_dev`，设备树匹配使用 `sony,imx415-dev`。
+构建使用 `/lib/modules/$(uname -r)/build`，也可以通过 `KDIR` 指定匹配的内核构建目录。
+Rockchip 摄像头快启及休眠唤醒相关头文件仅在对应内核功能启用时需要。
+
+### 冷启动测试
+
+2026-12-18，测试模块加载成功，热切换至测试驱动后读取芯片 ID `0xE0` 成功，但随后 CIF 在 `rkcif_set_default_fmt()` 中发生内核 Oops。日志中同时出现 `No link between dphy and sensor`。
+发生 Oops 后请先恢复启动状态。当前 BSP 的摄像头链路涉及多个内置驱动，禁止通过热解绑、重绑继续测试。
+
+以下方案让 CAM0 在冷启动时直接等待测试驱动。板上的 CIF 和 ISP 在 late initcall 阶段会清理尚未就绪的 notifier，因此通过内核参数跳过这两个清理函数，并通过 initramfs 尽早加载测试模块。
+
+自动安装方式（编译完成后执行一次，安装完成后再手动重启）：
+
+```bash
+sudo bash install-dev.sh
+```
+
+脚本会备份 uEnv 和 initramfs 模块清单，安装测试模块、更新启动镜像、验证镜像包含模块，并安装和启用测试 overlay。如果刚刚已手动完成模块安装和启动镜像更新，可以执行 `sudo bash install-dev.sh --boot-config-only` 完成余下的启动配置。以下是等效的手动操作步骤。
+
+1. 安装模块并加入 initramfs。
+
+```bash
+sudo install -D -m 644 imx415_dev.ko /lib/modules/$(uname -r)/extra/imx415_dev.ko
+sudo depmod -a
+grep -qxF imx415_dev /etc/initramfs-tools/modules || echo imx415_dev | sudo tee -a /etc/initramfs-tools/modules
+sudo update-initramfs -u -k $(uname -r)
+```
+
+2. 安装测试 overlay 并备份板卡启动配置。板上的 initramfs 更新钩子会重新安装设备树文件，因此测试 overlay 必须在 `update-initramfs` 后复制。
+
+```bash
+sudo install -m 644 arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-dev-overlay.dtbo /boot/firmware/dtb/overlay/
+sudo cp -n /boot/firmware/uEnv/uEnv-lubancat-4.txt /boot/firmware/uEnv/uEnv-lubancat-4.txt.before-imx415-dev
+sudoedit /boot/firmware/uEnv/uEnv-lubancat-4.txt
+```
+
+3. 在 `bootargs=` 行末追加一个空格及以下内核参数。
+
+```text
+initcall_blacklist=rkcif_clr_unready_dev,rkisp_clr_unready_dev
+```
+
+在原 CAM0 1080p60 overlay 配置下方追加一行。
+
+```text
+dtoverlay=/dtb/overlay/rk3588s-lubancat-4-cam0-imx415-dev-overlay.dtbo
+```
+
+4. 重启后验证设备树、驱动匹配以及媒体链路。
+
+```bash
+sudo reboot
+```
+
+```bash
+cat /proc/cmdline
+tr '\0' '\n' </sys/bus/i2c/devices/1-001a/of_node/compatible
+readlink /sys/bus/i2c/devices/1-001a/driver
+sudo dmesg | grep -Ei 'imx415|notifier|Oops|Unable to handle|No link between'
+sudo media-ctl -d /dev/media0 -p
+sudo media-ctl -d /dev/media1 -p
+```
+
+确认没有 Oops 且媒体链路完整后，使用 ISP 主路径测试采集。
+
+```bash
+v4l2-ctl -d /dev/video11 --get-fmt-video
+v4l2-ctl -d /dev/video11 --stream-mmap=4 --stream-count=600 --stream-to=/dev/null --stream-poll
+```
+
+2026-12-18 板上验证通过。`1-001a` 绑定 `imx415_dev`，传感器、CIF 和 ISP 的媒体链路完整。ISP 主路径输出 1920x1080 NV12，两次各采集 600 帧，稳定帧率分别为 60.00 和 59.99 FPS。每次启动报告丢弃一个缓冲区，后续采集未报告新的丢帧，ISP 错误计数为 0，未出现内核 Oops。1080p 模式的 `global_reg_list` 为空，开流时 `imx415_write_array()` 会误报 `write reg array error` 后返回成功，待修正该日志与错误处理。
+
+恢复原厂配置时，恢复备份的 uEnv 文件并重启。
+
+```bash
+sudo cp /boot/firmware/uEnv/uEnv-lubancat-4.txt.before-imx415-dev /boot/firmware/uEnv/uEnv-lubancat-4.txt
+sudo reboot
+```
+
+## 720p90 模式（重启后彩色输出已验证）
+
+驱动版本 00.01.09 添加 4 Lane 模式索引 10，基于已经通过板上测试的 1080p60 RAW10 寄存器配置，并使用原厂 720p 窗口参数。HMAX 为 550、VMAX 为 1500，按 74.25 MHz 的内部时序时钟计算为 90 FPS。传感器窗口的 VMAX 最小要求为 `2880 / 2 + 46 = 1486`，当前配置满足该条件。参考 Sony IMX415-AAQR-C 数据手册 E19504 第 49、62–63 页。
+
+| 参数 | 720p90 候选模式 |
+| --- | --- |
+| 传感器窗口 | 1284 × 720 |
+| ISP 输出目标 | 1280 × 720 |
+| 输入时钟 | 37.125 MHz |
+| MIPI | 4 Lane，891 Mbps/lane |
+| 数据格式 | SGBRG10 |
+| `capture_mode` | 10 |
+
+编译、安装并重启：
+
+```bash
+make CC=aarch64-linux-gnu-gcc all overlay
+sudo bash install-dev.sh --720p90-no-lsc
+sudo reboot
+```
+
+重启后先执行 `bash 问题记录/diagnose-isp-black.sh --current`。检查镜头名末尾为 720p90、IQ 比对一致，并查看问题记录中的同名 PNG。原 --720p90 选项用于开启 LSC 的对照测试。
+
+确认画面后可测试 900 帧采集。
+
+```bash
+dmesg | grep -E 'imx415_dev|notifier completed|Oops'
+media-ctl -d /dev/media0 -p
+v4l2-ctl -d /dev/video11 --get-fmt-video
+timeout 25s v4l2-ctl -d /dev/video11 --stream-mmap=4 --stream-count=900 --stream-to=/dev/null --stream-poll
+```
+
+切回之前的自定义 1080p60 模式时，当前板卡保留了原厂 1080p60 CAM0 overlay，使用默认的安装命令并重启即可。
+
+```bash
+sudo bash install-dev.sh
+sudo reboot
+```
 
 ## 查看自己的修改
 
