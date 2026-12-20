@@ -87,20 +87,22 @@ fi
 
 ```mermaid
 flowchart TD
-    A[启动分区文件更新] -.推测.-> B[自定义 IMX415 720P90 DTBO 文件缺失]
-    B --> C[uEnv 仍引用该 DTBO]
-    C --> D[U-Boot dtoverlay 命令失败]
-    D --> E[重新加载原始基础 DTB]
-    E --> F[HDMI 与 DP 插件配置失效]
-    F --> G[HDMI 控制器处于 disabled 状态]
-    G --> H[Rockchip VOP2 无法创建 CRTC]
-    H --> I[显示子系统绑定失败]
-    I --> J[DRM 未注册 HDMI 输出]
-    J --> K[GNOME 登录界面启动失败]
-    K --> L[外接显示器黑屏并提示无信号]
+    A["系统触发 initramfs 更新"] -.-> B["厂商脚本重建 overlay 目录"]
+    B -.-> C["uEnv 引用的 720p90 DTBO 缺失"]
+    C --> D["U-Boot 加载插件失败，回退到基础 DTB"]
+    D --> E["HDMI 节点为 disabled"]
+    E --> F["VOP2 无法创建 CRTC，DRM 绑定失败"]
+    F --> G["HDMI 无信号，图形会话启动失败"]
+    G --> H["通过 SSH 核对 uEnv 和插件文件"]
+    H --> I["用项目中的 DTBO 试合并全部 6 个插件"]
+    I -->|通过| J["补回缺失文件，核对 SHA-256"]
+    J --> K["用启动分区文件再次合并，确认 HDMI、DP 和 CAM0 启用"]
+    K -->|通过| L["重启后 HDMI 恢复显示"]
 ```
 
-图中启动分区更新与自定义 DTBO 缺失之间的关系基于文件时间推断，其后的故障链路已通过启动脚本、文件检查、内核日志和离线合并实验证实。
+虚线表示根据更新日志、文件时间及厂商脚本推断的覆盖过程，现场缺少文件删除审计记录。实线表示故障表现和本次恢复步骤。
+
+[查看插件自动恢复流程](../README.md#插件自动恢复) · [跟踪防复发验证 #12](https://github.com/amazingsoul2/imx415-lubancat/issues/12)
 
 ## 3. 排查过程与关键证据
 

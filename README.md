@@ -14,6 +14,8 @@
 - [问题记录与实测结果](问题记录/README.md) · [GitHub Issues](https://github.com/amazingsoul2/imx415-lubancat/issues)
 - [彩色画面排查](问题记录/720p90彩色图像.md) · [HDMI 无信号恢复步骤](问题记录/HDMI黑屏故障复盘.md)
 
+**流程图**　[HDMI 黑屏与恢复](问题记录/HDMI黑屏故障复盘.md#23-完整故障链路) · [插件自动恢复](#插件自动恢复) · [Issue 处理流程](问题记录/README.md#issue-处理流程)
+
 **更新 initramfs 后、重启前请检查 uEnv 引用的所有 DTBO。** 当前镜像可能重建整个 overlay 目录，缺失自定义 CAM0 插件会导致 U-Boot 回退到基础设备树，影响 HDMI 输出。
 
 ### 防止更新 initramfs 后丢失 CAM0 插件（#12）
@@ -26,6 +28,24 @@ sudo bash install-dev.sh --overlay-guard
 ```
 
 常规安装也会部署该钩子。安装器先试合并，再缓存两份自定义 DTBO 至 `/usr/local/share/imx415-lubancat/`。系统运行 `zz-update-firmware` 后，`/etc/initramfs/post-update.d/zzz-imx415-overlay` 按 uEnv 选择要补回的文件，并用 fdtoverlay 和 fdtget 复查整个插件链。恢复原厂 uEnv 后，钩子会跳过未启用的自定义插件。
+
+#### 插件自动恢复
+
+```mermaid
+flowchart TD
+    A["厂商脚本重建插件目录"] --> B{"uEnv 启用自定义插件？"}
+    B -->|否| C["跳过恢复"]
+    B -->|是| D{"配置和依赖齐全？"}
+    D -->|否| E["报错，重启前排查"]
+    D -->|是| F{"DTBO 与缓存一致？"}
+    F -->|是| G{"完整合并校验通过？"}
+    F -->|缺失或不同| H{"缓存试合并通过？"}
+    H -->|是| I["原子替换 DTBO"]
+    I --> G
+    H -->|否| E
+    G -->|否| E
+    G -->|是| J["输出 Verified 和插件数量"]
+```
 
 出现校验失败时，先按报错检查缺失文件和设备树兼容性，修好后执行 `sudo /etc/initramfs/post-update.d/zzz-imx415-overlay` 复核，成功后再重启。更新到其他内核版本还需单独确认模块匹配。若更新在厂商脚本执行中途被中断，需手动检查启动分区。
 
