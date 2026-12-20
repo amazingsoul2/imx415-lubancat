@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/* Apply after the existing CAM0 IMX415 capture-mode overlay. */
+&dcphy0_imx415 {
+	compatible = "sony,imx415-dev";
+};

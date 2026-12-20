@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/* Apply after the original CAM0 IMX415 capture overlay. */
+&dcphy0_imx415 {
+	compatible = "sony,imx415-dev";
+	rockchip,imx415-capture-mode = <10>;
+	rockchip,camera-module-lens-name = "IR0147-50IRC-8M-F20-720p90";
+};

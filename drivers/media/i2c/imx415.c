@@ -52,11 +52,17 @@
 #include <linux/rk-preisp.h>
 #include <media/v4l2-fwnode.h>
 #include <linux/of_graph.h>
+#if IS_ENABLED(CONFIG_VIDEO_ROCKCHIP_THUNDER_BOOT_ISP)
 #include "../platform/rockchip/isp/rkisp_tb_helper.h"
+#endif
+#if IS_ENABLED(CONFIG_VIDEO_ROCKCHIP_THUNDER_BOOT_SETUP)
 #include "cam-tb-setup.h"
+#endif
+#if IS_REACHABLE(CONFIG_VIDEO_CAM_SLEEP_WAKEUP)
 #include "cam-sleep-wakeup.h"
+#endif
 
-#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x08)
+#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x09)
 
 #ifndef V4L2_CID_DIGITAL_GAIN
 #define V4L2_CID_DIGITAL_GAIN		V4L2_CID_GAIN
@@ -176,6 +182,12 @@
 #define RKMODULE_CAMERA_FASTBOOT_ENABLE "rockchip,camera_fastboot"
 
 #define IMX415_NAME			"imx415"
+#ifndef IMX415_DRIVER_NAME
+#define IMX415_DRIVER_NAME		IMX415_NAME
+#endif
+#ifndef IMX415_OF_COMPATIBLE
+#define IMX415_OF_COMPATIBLE		"sony,imx415"
+#endif
 
 static const char * const imx415_supply_names[] = {
 	"dvdd",		/* Digital core power */
@@ -197,6 +209,7 @@ struct imx415_mode {
 	struct v4l2_fract max_fps;
 	u32 hts_def;
 	u32 vts_def;
+	u32 vts_min;
 	u32 exp_def;
 	u32 mipi_freq_idx;
 	u32 bpp;
@@ -245,7 +258,9 @@ struct imx415 {
 	bool			has_init_exp;
 	struct preisp_hdrae_exp_s init_hdrae_exp;
 	struct v4l2_fwnode_endpoint bus_cfg;
+#if IS_REACHABLE(CONFIG_VIDEO_CAM_SLEEP_WAKEUP)
 	struct cam_sw_info *cam_sw_inf;
+#endif
 	int			rhs1_old;
 	int			rhs2_old;
 	u32			cur_exposure[3];
@@ -1343,6 +1358,168 @@ static __maybe_unused const struct regval imx415_linear_10bit_1920x1080_891M_reg
 };
 
 /*
+ * Experimental 720p90: 4 lanes at 891 Mbps/lane, 37.125 MHz INCK.
+ * Retain the validated 1080p60 RAW10 clock and CSI-2 settings.
+ * Use the vendor 720p binning window (2568 x 1440 before binning).
+ * HMAX = 550, VMAX = 1500, frame rate = 74.25 MHz / (550 * 1500).
+ * Sony IMX415-AAQR-C E19504, window cropping mode, pp. 62-63.
+ */
+static const struct regval imx415_linear_10bit_1284x720_891M_regs_4lane[] = {
+	{0x3008, 0x7f},
+	{0x300A, 0x5b},
+	{0x3034, 0x05},
+	{0x301C, 0x04},
+	{0x3020, 0x01},
+	{0x3021, 0x01},
+	{0x3022, 0x01},
+	{0x3024, 0xdc},
+	{0x3025, 0x05},
+	{0x3026, 0x00},
+	{0x3028, 0x26},
+	{0x3029, 0x02},
+	{0x3031, 0x00},
+	{0x3032, 0x00},
+	{0x3033, 0x05},
+	{0x3040, 0x88},
+	{0x3041, 0x02},
+	{0x3042, 0x08},
+	{0x3043, 0x0A},
+	{0x3044, 0xF0},
+	{0x3045, 0x02},
+	{0x3046, 0x40},
+	{0x3047, 0x0B},
+	{0x3050, 0xC4},
+	{0x3090, 0x14},
+	{0x30C1, 0x00},
+	{0x30D9, 0x02},
+	{0x30DA, 0x01},
+	{0x3116, 0x24},
+	{0x3118, 0xC0},
+	{0x311A, 0xE0},
+	{0x311E, 0x24},
+	{0x32D4, 0x21},
+	{0x32EC, 0xA1},
+	{0x344C, 0x2B},
+	{0x344D, 0x01},
+	{0x344E, 0xED},
+	{0x344F, 0x01},
+	{0x3450, 0xF6},
+	{0x3451, 0x02},
+	{0x3452, 0x7F},
+	{0x3453, 0x03},
+	{0x358A, 0x04},
+	{0x35A1, 0x02},
+	{0x35EC, 0x27},
+	{0x35EE, 0x8D},
+	{0x35F0, 0x8D},
+	{0x35F2, 0x29},
+	{0x36BC, 0x0C},
+	{0x36CC, 0x53},
+	{0x36CD, 0x00},
+	{0x36CE, 0x3C},
+	{0x36D0, 0x8C},
+	{0x36D1, 0x00},
+	{0x36D2, 0x71},
+	{0x36D4, 0x3C},
+	{0x36D6, 0x53},
+	{0x36D7, 0x00},
+	{0x36D8, 0x71},
+	{0x36DA, 0x8C},
+	{0x36DB, 0x00},
+	{0x3701, 0x00},
+	{0x3720, 0x00},
+	{0x3724, 0x02},
+	{0x3726, 0x02},
+	{0x3732, 0x02},
+	{0x3734, 0x03},
+	{0x3736, 0x03},
+	{0x3742, 0x03},
+	{0x3862, 0xE0},
+	{0x38CC, 0x30},
+	{0x38CD, 0x2F},
+	{0x395C, 0x0C},
+	{0x39A4, 0x07},
+	{0x39A8, 0x32},
+	{0x39AA, 0x32},
+	{0x39AC, 0x32},
+	{0x39AE, 0x32},
+	{0x39B0, 0x32},
+	{0x39B2, 0x2F},
+	{0x39B4, 0x2D},
+	{0x39B6, 0x28},
+	{0x39B8, 0x30},
+	{0x39BA, 0x30},
+	{0x39BC, 0x30},
+	{0x39BE, 0x30},
+	{0x39C0, 0x30},
+	{0x39C2, 0x2E},
+	{0x39C4, 0x2B},
+	{0x39C6, 0x25},
+	{0x3A42, 0xD1},
+	{0x3A4C, 0x77},
+	{0x3AE0, 0x02},
+	{0x3AEC, 0x0C},
+	{0x3B00, 0x2E},
+	{0x3B06, 0x29},
+	{0x3B98, 0x25},
+	{0x3B99, 0x21},
+	{0x3B9B, 0x13},
+	{0x3B9C, 0x13},
+	{0x3B9D, 0x13},
+	{0x3B9E, 0x13},
+	{0x3BA1, 0x00},
+	{0x3BA2, 0x06},
+	{0x3BA3, 0x0B},
+	{0x3BA4, 0x10},
+	{0x3BA5, 0x14},
+	{0x3BA6, 0x18},
+	{0x3BA7, 0x1A},
+	{0x3BA8, 0x1A},
+	{0x3BA9, 0x1A},
+	{0x3BAC, 0xED},
+	{0x3BAD, 0x01},
+	{0x3BAE, 0xF6},
+	{0x3BAF, 0x02},
+	{0x3BB0, 0xA2},
+	{0x3BB1, 0x03},
+	{0x3BB2, 0xE0},
+	{0x3BB3, 0x03},
+	{0x3BB4, 0xE0},
+	{0x3BB5, 0x03},
+	{0x3BB6, 0xE0},
+	{0x3BB7, 0x03},
+	{0x3BB8, 0xE0},
+	{0x3BBA, 0xE0},
+	{0x3BBC, 0xDA},
+	{0x3BBE, 0x88},
+	{0x3BC0, 0x44},
+	{0x3BC2, 0x7B},
+	{0x3BC4, 0xA2},
+	{0x3BC8, 0xBD},
+	{0x3BCA, 0xBD},
+	{0x4001, 0x03},
+	{0x4004, 0x48},
+	{0x4005, 0x09},
+	{0x400c, 0x00},
+	{0x4018, 0xE7},
+	{0x401A, 0x37},
+	{0x401C, 0x37},
+	{0x401E, 0xf7},
+	{0x401F, 0x00},
+	{0x4020, 0x3f},
+	{0x4022, 0x6F},
+	{0x4023, 0x00},
+	{0x4024, 0x3f},
+	{0x4026, 0x5f},
+	{0x4028, 0x2F},
+	{0x4074, 0x1},
+	{0x3002, 0x00},
+	//{0x3000, 0x00},
+	{REG_DELAY, 0x1E},//wait_ms(30)
+	{REG_NULL, 0x00},
+};
+
+/*
  * Xclk 27Mhz
  * 90.059fps
  * CSI-2_2lane
@@ -1906,6 +2083,28 @@ static const struct imx415_mode supported_modes[] = {
 		.vc[PAD3] = 1,//M->csi wr2
 		.xvclk = IMX415_XVCLK_FREQ_37M,
 	},
+	{
+		/* capture_mode 10: experimental 720p90 on CAM0 (4 lanes). */
+		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+		.width = 1284,
+		.height = 720,
+		.max_fps = {
+			.numerator = 10000,
+			.denominator = 900000,
+		},
+		.exp_def = 0x05dc - 8,
+		/* 356.8 MHz pixel rate multiplied by a 550 / 74.25 MHz line time. */
+		.hts_def = 2643,
+		.vts_def = 0x05dc,
+		.vts_min = 0x05dc,
+		.global_reg_list = NULL,
+		.reg_list = imx415_linear_10bit_1284x720_891M_regs_4lane,
+		.hdr_mode = NO_HDR,
+		.mipi_freq_idx = 1,
+		.bpp = 10,
+		.vc[PAD0] = 0,
+		.xvclk = IMX415_XVCLK_FREQ_37M,
+	},
 };
 
 static const struct imx415_mode supported_modes_2lane[] = {
@@ -2015,7 +2214,7 @@ static int imx415_write_array(struct i2c_client *client,
 	int ret = 0;
 	if (!regs) {
 		dev_err(&client->dev, "write reg array error\n");
-		return ret;
+		return -EINVAL;
 	}
 	for (i = 0; ret == 0 && regs[i].addr != REG_NULL; i++) {
 		if (regs[i].addr == REG_DELAY) {
@@ -2098,11 +2297,13 @@ static int __imx415_power_on(struct imx415 *imx415);
 
 static void imx415_change_mode(struct imx415 *imx415, const struct imx415_mode *mode)
 {
+#if IS_ENABLED(CONFIG_VIDEO_ROCKCHIP_THUNDER_BOOT_ISP)
 	if (imx415->is_thunderboot && rkisp_tb_get_state() == RKISP_TB_NG) {
 		imx415->is_thunderboot = false;
 		imx415->is_thunderboot_ng = true;
 		__imx415_power_on(imx415);
 	}
+#endif
 	imx415->cur_mode = mode;
 	imx415->cur_vts = imx415->cur_mode->vts_def;
 	dev_info(&imx415->client->dev, "set fmt: cur_mode: %dx%d, hdr: %d, bpp: %d\n",
@@ -2121,7 +2322,10 @@ static int imx415_set_fmt(struct v4l2_subdev *sd,
 
 	mutex_lock(&imx415->mutex);
 
-	mode = imx415_find_best_fit(imx415, fmt);
+	if (imx415->capture_mode_enable)
+		mode = &imx415->supported_modes[imx415->capture_mode];
+	else
+		mode = imx415_find_best_fit(imx415, fmt);
 	fmt->format.code = mode->bus_fmt;
 	fmt->format.width = mode->width;
 	fmt->format.height = mode->height;
@@ -2140,7 +2344,7 @@ static int imx415_set_fmt(struct v4l2_subdev *sd,
 					 h_blank, 1, h_blank);
 		vblank_def = mode->vts_def - mode->height;
 		/* VMAX >= (PIX_VWIDTH / 2) + 46 = height + 46 */
-		vblank_min = (mode->height + 46) - mode->height;
+		vblank_min = mode->vts_min ? mode->vts_min - mode->height : 46;
 		__v4l2_ctrl_modify_range(imx415->vblank, vblank_min,
 					 IMX415_VTS_MAX - mode->height,
 					 1, vblank_def);
@@ -2833,14 +3037,10 @@ static long imx415_ioctl(struct v4l2_subdev *sd, unsigned int cmd, void *arg)
 		w = imx415->cur_mode->width;
 		h = imx415->cur_mode->height;
 		if (imx415->capture_mode_enable == 1) {
-			imx415_change_mode(imx415, &imx415->supported_modes[imx415->capture_mode]);
-
-			if(imx415->capture_mode == 0)
-				dev_info(&imx415->client->dev, "capture_mode is 3840x2160\n");
-			else if(imx415->capture_mode == 1)
-				dev_info(&imx415->client->dev, "capture_mode is 1920x1080\n");
-			else
-				dev_info(&imx415->client->dev, "not support capture_mode0\n");
+			i = imx415->capture_mode;
+			imx415_change_mode(imx415, &imx415->supported_modes[i]);
+			dev_info(&imx415->client->dev, "capture_mode %u: %ux%u\n",
+				 i, imx415->cur_mode->width, imx415->cur_mode->height);
 		} else {
 			for (i = 0; i < imx415->cfg_num; i++) {
 				if (w == imx415->supported_modes[i].width &&
@@ -3125,9 +3325,11 @@ static int __imx415_start_stream(struct imx415 *imx415)
 	int ret;
 
 	if (!imx415->is_thunderboot) {
-		ret = imx415_write_array(imx415->client, imx415->cur_mode->global_reg_list);
-		if (ret)
-			return ret;
+		if (imx415->cur_mode->global_reg_list) {
+			ret = imx415_write_array(imx415->client, imx415->cur_mode->global_reg_list);
+			if (ret)
+				return ret;
+		}
 		ret = imx415_write_array(imx415->client, imx415->cur_mode->reg_list);
 		if (ret)
 			return ret;
@@ -3179,10 +3381,12 @@ static int imx415_s_stream(struct v4l2_subdev *sd, int on)
 		goto unlock_and_return;
 
 	if (on) {
+#if IS_ENABLED(CONFIG_VIDEO_ROCKCHIP_THUNDER_BOOT_ISP)
 		if (imx415->is_thunderboot && rkisp_tb_get_state() == RKISP_TB_NG) {
 			imx415->is_thunderboot = false;
 			__imx415_power_on(imx415);
 		}
+#endif
 		ret = pm_runtime_get_sync(&client->dev);
 		if (ret < 0) {
 			pm_runtime_put_noidle(&client->dev);
@@ -3272,7 +3476,9 @@ int __imx415_power_on(struct imx415 *imx415)
 		goto err_clk;
 	}
 
+#if IS_REACHABLE(CONFIG_VIDEO_CAM_SLEEP_WAKEUP)
 	cam_sw_regulator_bulk_init(imx415->cam_sw_inf, IMX415_NUM_SUPPLIES, imx415->supplies);
+#endif
 
 	if (imx415->is_thunderboot)
 		return 0;
@@ -3399,9 +3605,10 @@ static int imx415_open(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
 	struct imx415 *imx415 = to_imx415(sd);
 	struct v4l2_mbus_framefmt *try_fmt =
 				v4l2_subdev_get_try_format(sd, fh->state, 0);
-	const struct imx415_mode *def_mode = &imx415->supported_modes[0];
+	const struct imx415_mode *def_mode;
 
 	mutex_lock(&imx415->mutex);
+	def_mode = imx415->cur_mode;
 	/* Initialize try_fmt */
 	try_fmt->width = def_mode->width;
 	try_fmt->height = def_mode->height;
@@ -3437,6 +3644,8 @@ static int imx415_enum_frame_interval(struct v4l2_subdev *sd,
 #define DST_HEIGHT_2160 2160
 #define DST_WIDTH_1920 1920
 #define DST_HEIGHT_1080 1080
+#define DST_WIDTH_1280 1280
+#define DST_HEIGHT_720 720
 
 /*
  * The resolution of the driver configuration needs to be exactly
@@ -3464,6 +3673,12 @@ static int imx415_get_selection(struct v4l2_subdev *sd,
 			sel->r.width = DST_WIDTH_1920;
 			sel->r.top = CROP_START(imx415->cur_mode->height, DST_HEIGHT_1080);
 			sel->r.height = DST_HEIGHT_1080;
+		} else if (imx415->cur_mode->width == 1284 &&
+			   imx415->cur_mode->height == 720) {
+			sel->r.left = CROP_START(imx415->cur_mode->width, DST_WIDTH_1280);
+			sel->r.width = DST_WIDTH_1280;
+			sel->r.top = 0;
+			sel->r.height = DST_HEIGHT_720;
 		} else {
 			sel->r.left = CROP_START(imx415->cur_mode->width, imx415->cur_mode->width);
 			sel->r.width = imx415->cur_mode->width;
@@ -3855,9 +4070,13 @@ static int imx415_probe(struct i2c_client *client,
 	if (imx415->bus_cfg.bus.mipi_csi2.num_data_lanes == IMX415_4LANES) {
 		imx415->supported_modes = supported_modes;
 		imx415->cfg_num = ARRAY_SIZE(supported_modes);
-	} else {
+	} else if (imx415->bus_cfg.bus.mipi_csi2.num_data_lanes == IMX415_2LANES) {
 		imx415->supported_modes = supported_modes_2lane;
 		imx415->cfg_num = ARRAY_SIZE(supported_modes_2lane);
+	} else {
+		dev_err(dev, "Unsupported CSI-2 lane count %u\n",
+			imx415->bus_cfg.bus.mipi_csi2.num_data_lanes);
+		return -EINVAL;
 	}
 	dev_info(dev, "detect imx415 lane %d\n",
 		imx415->bus_cfg.bus.mipi_csi2.num_data_lanes);
@@ -3866,8 +4085,14 @@ static int imx415_probe(struct i2c_client *client,
 		ret = of_property_read_u32(node, OF_CAMERA_CAPTURE_MODE, &imx415->capture_mode);
 		if (ret) {
 			imx415->capture_mode = 0;
-			dev_warn(dev, " Get capture_mode failed! captrue revolution setting to 3840x2160\n");
+			dev_warn(dev, "No capture mode specified, using mode 0\n");
 		}
+		if (imx415->capture_mode >= imx415->cfg_num) {
+			dev_err(dev, "Invalid capture mode %u (mode count %u)\n",
+				imx415->capture_mode, imx415->cfg_num);
+			return -EINVAL;
+		}
+		imx415->cur_mode = &imx415->supported_modes[imx415->capture_mode];
 	} else {
 		for (i = 0; i < imx415->cfg_num; i++) {
 			if (hdr_mode == imx415->supported_modes[i].hdr_mode) {
@@ -3875,9 +4100,15 @@ static int imx415_probe(struct i2c_client *client,
 				break;
 			}
 		}
+		if (!imx415->cur_mode) {
+			dev_err(dev, "Unsupported HDR mode %u\n", hdr_mode);
+			return -EINVAL;
+		}
 	}
-
-	imx415->cur_mode = &imx415->supported_modes[imx415->capture_mode];
+	dev_info(dev, "Default mode %ux%u@%u fps\n",
+		 imx415->cur_mode->width, imx415->cur_mode->height,
+		 imx415->cur_mode->max_fps.denominator /
+		 imx415->cur_mode->max_fps.numerator);
 
 	of_property_read_u32(node, RKMODULE_CAMERA_FASTBOOT_ENABLE,
 		&imx415->is_thunderboot);
@@ -3925,11 +4156,11 @@ static int imx415_probe(struct i2c_client *client,
 	if (ret)
 		goto err_destroy_mutex;
 
-	ret = __imx415_power_on(imx415);
+	ret = __imx415_power_on(imx415);	//给摄像头上电，涉及电源、时钟、GPIO、复位以及上电时序。
 	if (ret)
 		goto err_free_handler;
 
-	ret = imx415_check_sensor_id(imx415, client);
+	ret = imx415_check_sensor_id(imx415, client);	//检查摄像头 ID，通过 I²C 读取传感器内部的芯片 ID 寄存器。
 	if (ret)
 		goto err_power_off;
 
@@ -3946,6 +4177,7 @@ static int imx415_probe(struct i2c_client *client,
 		goto err_power_off;
 #endif
 
+#if IS_REACHABLE(CONFIG_VIDEO_CAM_SLEEP_WAKEUP)
 	if (!imx415->cam_sw_inf) {
 		imx415->cam_sw_inf = cam_sw_init();
 		cam_sw_clk_init(imx415->cam_sw_inf, imx415->xvclk, imx415->cur_mode->xvclk);
@@ -3953,6 +4185,7 @@ static int imx415_probe(struct i2c_client *client,
 		if (!IS_ERR(imx415->power_gpio))
 			cam_sw_pwdn_pin_init(imx415->cam_sw_inf, imx415->power_gpio, 0);
 	}
+#endif
 
 	memset(facing, 0, sizeof(facing));
 	if (strcmp(imx415->module_facing, "back") == 0)
@@ -4001,7 +4234,9 @@ static void imx415_remove(struct i2c_client *client)
 	v4l2_ctrl_handler_free(&imx415->ctrl_handler);
 	mutex_destroy(&imx415->mutex);
 
+#if IS_REACHABLE(CONFIG_VIDEO_CAM_SLEEP_WAKEUP)
 	cam_sw_deinit(imx415->cam_sw_inf);
+#endif
 
 	pm_runtime_disable(&client->dev);
 	if (!pm_runtime_status_suspended(&client->dev))
@@ -4011,31 +4246,31 @@ static void imx415_remove(struct i2c_client *client)
 
 #if IS_ENABLED(CONFIG_OF)
 static const struct of_device_id imx415_of_match[] = {
-	{ .compatible = "sony,imx415" },
+	{ .compatible = IMX415_OF_COMPATIBLE },
 	{},
 };
 MODULE_DEVICE_TABLE(of, imx415_of_match);
 #endif
 
 static const struct i2c_device_id imx415_match_id[] = {
-	{ "sony,imx415", 0 },
+	{ IMX415_OF_COMPATIBLE, 0 },
 	{ },
 };
 
 static struct i2c_driver imx415_i2c_driver = {
 	.driver = {
-		.name = IMX415_NAME,
-		.pm = &imx415_pm_ops,
-		.of_match_table = of_match_ptr(imx415_of_match),
+		.name = IMX415_DRIVER_NAME,	//驱动名称
+		.pm = &imx415_pm_ops,	//电源管理操作
+		.of_match_table = of_match_ptr(imx415_of_match),//设备树匹配表
 	},
-	.probe		= &imx415_probe,
-	.remove		= &imx415_remove,
-	.id_table	= imx415_match_id,
+	.probe		= &imx415_probe,	//设备匹配成功后调用
+	.remove		= &imx415_remove,	//设备解绑时调用
+	.id_table	= imx415_match_id,	//	I²C 设备 ID 匹配表
 };
 
 static int __init sensor_mod_init(void)
 {
-	return i2c_add_driver(&imx415_i2c_driver);
+	return i2c_add_driver(&imx415_i2c_driver);	//向 Linux 内核注册 IMX415 I²C 驱动
 }
 
 static void __exit sensor_mod_exit(void)
