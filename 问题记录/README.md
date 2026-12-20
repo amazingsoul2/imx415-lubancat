@@ -93,6 +93,12 @@ LubanCat-4 V1 使用 Linux 6.1.172 和 IMX415 CAM0。采集从 22:30:27 持续�
 - 识别日志包含 bottle、tv、mouse、person 等类别，也出现 suitcase、handbag、sink 等候选类别。检测事件数包含同一物体在连续帧中的重复识别，现场物品类别及准确率尚未逐项核验。
 - 原始统计和逐秒数据保存在本机机器人项目的 out/desktop-test-20261221-005152-137651/，测试脚本为 scripts/test-imx415-desktop.py。
 
+### MPP H.264 编码初步验证（2026-12-21）
+
+在独立临时程序中复用机器人项目 V4l2Capture 与 MppEncoder，1280×720 NV12 输入，90 FPS 和 8 Mbps CBR 配置。180 帧输入全部返回编码包，无空包，耗时 2.051 秒，编码包吞吐约 87.76 FPS（含启动与收尾）。ISP ErrCnt=0。
+
+裸 H.264 经 ffprobe 解码计数为 180 帧、1280×720，但 r_frame_rate 读数为 180/1。以 90 FPS 指定输入时间基封装 MP4 后，帧数仍为 180，时长 2.000 秒，平均和标称帧率均为 90/1。裸流时序标记和应用封装时间戳仍需专项核查。文件仅保存在本机 /tmp/imx415-mpp.lk1KaS/。本轮为独立编码短测，尚需结合 YOLO 与编码队列进行持续验证。
+
 ## Issue 处理流程
 
 ```mermaid
