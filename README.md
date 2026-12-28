@@ -210,14 +210,14 @@ v4l2-ctl -d /dev/video11 --stream-mmap=6 --stream-count=180 --stream-to=/dev/nul
 
 ## CAM0 4K90 采集（2026-12-28）
 
-**4K90 双 ISP 在线彩色 NV12 短测已通过，实际 90.156 FPS。** CAM0 使用 4 Lane、每 Lane 2.376 Gbps，接收端 LP ESC 极性和 RX skew=1 已实测通过。RAW10 连续 30 秒获得 2705 帧，序号连续，实际 90.119 FPS。双 ISP NV12 短测获得 240/240 帧，彩色场景验证通过。采样期间 CRC、ECC2、CIF 尺寸和 ISP 错误为 0，开流有 SoT/短消隐告警，持续稳定性仍待验。
+**4K90 双 ISP 在线彩色 NV12 已完成 30 分钟连续实测，平均 90.162 FPS，共出队 162293 帧。** CAM0 使用 4 Lane、每 Lane 2.376 Gbps，RX skew=1。RAW10 连续 30 秒获得 2705 帧，序号连续，实际 90.119 FPS。双 ISP NV12 彩色场景验证通过，30 分钟测试正常停流、无重启，采样期间 CRC、ECC2、CIF 尺寸和 ISP 错误为 0。严格验收结果为 REVIEW，启动后发现 29 组帧序号与时间戳成对异常，见 [Issue #16](https://github.com/amazingsoul2/imx415-lubancat/issues/16)。
 
 | 模式 | RAW10 | ISP NV12 |
 | --- | --- | --- |
 | 4K60 | 60 FPS | 约 59.5 FPS，已录制 MP4 |
 | 4K82.5（实验） | 82.50 FPS | 在线输出超时，回读未持续 |
 | 4K84 联合 ISP（实验） | CIF 约 83.8 FPS | 83.831 FPS，240 帧，彩色验证通过 |
-| 4K90 联合 ISP | 90.119 FPS，30 秒 | 90.156 FPS，240 帧，彩色验证通过 |
+| 4K90 联合 ISP | 90.119 FPS，30 秒 | 90.162 FPS，30 分钟，彩色验证通过，元数据异常待修复 |
 
 驱动 00.01.10 使用已验证 RX skew=1 默认值。使用 `--4k90-unite` 选择模式 11 和联合 ISP（彩色短测已验证），`--4k90` 选择模式 11 单 ISP，`--4k82` 选择模式 13。4K60 保留模式 12。安装前需启用原厂 CAM0 4K30 overlay 并检查后台监测。
 
@@ -271,7 +271,7 @@ sudo python3 tools/test-4k90-readback.py --online --unite
 
 切回单 ISP 长消隐模式使用 `sudo bash install-dev.sh --4k84` 后重启。
 
-4K90 联合方案（`--4k90-unite`）已完成 240 帧采集和彩色图像实机短测，长期稳定性待验。
+4K90 联合方案（`--4k90-unite`）已完成短测、彩色图像验证和 30 分钟连续采集，帧序号及时间戳异常待修复。
 
 ```bash
 sudo bash install-dev.sh --4k90-unite
@@ -296,3 +296,5 @@ journalctl --user -fu imx415-4k90-stability.service
 ```
 
 测试结束时输出 `PASS`、`REVIEW` 或 `INCOMPLETE`。PASS 要求正常 STREAMOFF、采集满指定时长、平均帧率 89.5–90.7 FPS、启动首秒以外无序号缺口或异常、无缓冲错误和全黑抽样、采样 CIF/ISP 错误为零且独立监测持续更新。启动 SoT 和重复/中性色度抽样也会记录，结合现场画面分析。
+
+2026-12-28 22:41:40–23:11:40 实测连续 1800.004 秒、162293 帧、平均 90.162 FPS，1784 次像素抽样未检出全黑、重复或中性色度，独立监测最高温度 62.846°C，无重启。29 组异常均呈 `n → n+2 → n+2`，相邻驱动时间戳间隔约 22.2 ms、0 ms，而用户态出队持续约每 11 ms。实际异常帧图像内容仍需对应验证。详见[30 分钟测试记录](问题记录/README.md#4k90-双-isp-30-分钟连续采集实测)。
