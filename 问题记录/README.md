@@ -301,3 +301,9 @@ tools/test-4k90-readback.py 新增 --raw-buffers，使用板端参考源码中�
 `tools/test-4k90-readback.py --online` 支持模式 11/14，临时关闭自动回读，记录开流前、开流中和停流后的 sensor VBLANK，执行 240 帧带超时的 4K NV12 采集并保存本轮内核日志。板端编译、vermagic、模式 11–14 overlay 离线合并、保护钩子回归和传感器控制只读探测均通过。运行中的模块仍为旧版本，监测 active，实机长消隐对照待安装重启。
 
 同时核对了运行设备树：`rkisp0-vir0` 的 `rockchip,hw` 指向已启用的 `rkisp@fdcb0000`；`rkisp-unite@fdcb0000`、联合 IOMMU 及独立 ISP1 当前 disabled。板端 System.map 存在 `rk3588_isp_unite_match_data`，参考 RK3588S DTS 也给出 `rockchip,hw = <&rkisp_unite>` 的联合用法，需同时禁用其他独立 ISP HW 和虚拟节点。后续可进行独立的联合 ISP 对照，并适配可能变化的 `/proc` 统计节点；硬件实际吞吐与彩色输出待验。先进行单 ISP 长消隐测试，以确定消隐调整本身的影响。
+
+#### 单 ISP 长消隐实测与双 ISP 对照准备
+
+2026-12-28 21:29，模式 14 冷启动在线采集。VMAX=2420，开流前、采样期间、停流后 VBLANK 均为 228 行。CIF 采样帧率 83.626–84.083 FPS，按帧事件测得消隐 1.281–1.329 ms，未再出现消隐不足告警。CRC、ECC2、CIF 尺寸错误均为 0，开流有一次 SoT 告警。ISP 核心 702 MHz，仍无 NV12 帧交付（0/240），2.746 秒超时，记录 28 条 `CIF_ISP_PIC_SIZE_ERROR (0x00000001)`。本轮已满足此前的 1 ms 消隐建议，单独增加消隐未解除输入尺寸错误。后台监测持续，同一 boot ID，测试窗口最高采样温度 51.769°C。[长消隐在线日志](4k-mode14-nv12-online-20261228-212953.log)
+
+新增 `--4k84-unite` 设备树实验，沿用模式 14 和外置驱动 00.01.10，启用 `rkisp_unite` 及联合 IOMMU，将 `rkisp0-vir0` 绑定到联合硬件，禁用独立 ISP 与独立 IOMMU 及其余 ISP 虚拟节点。启动插件保护钩子增加联合节点状态和 phandle 校验。实际板端基础 DTB 的离线合并、插件恢复和切回单 ISP 的临时目录验证通过。监测脚本增加 `/proc/rkisp-unite0` 采样，测试脚本按 sysfs 查找 CAM0 ISP 主采集节点，支持 `--online --unite` 核验联合配置并记录试验数据。联合 ISP 运行时的探测、3A 兼容和出帧效果待实机验证。

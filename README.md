@@ -251,3 +251,20 @@ sudo python3 tools/test-4k90-readback.py --online
 ```
 
 恢复模式 11 时使用 `sudo bash install-dev.sh --4k90`，完成启动配置校验后重启。
+
+### 双 ISP 联合处理对照
+
+单 ISP 长消隐实测确认 1.281–1.329 ms 消隐时间，CIF 约 83.8 FPS，ISP 仍报输入尺寸错误且无 NV12 输出。下一轮使用相同模式 14，对比 `rkisp-unite` 联合处理。联合设备树已通过离线合并与保护钩子验证，实机待验。
+
+```bash
+make overlay
+sudo bash install-dev.sh --4k84-unite
+```
+
+安装成功后重启。后台监测随系统启动，随后执行：
+
+```bash
+sudo python3 tools/test-4k90-readback.py --online --unite
+```
+
+切回单 ISP 长消隐模式使用 `sudo bash install-dev.sh --4k84` 后重启。

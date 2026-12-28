@@ -14,8 +14,8 @@ import time
 
 
 RECORDS = Path(__file__).resolve().parents[1] / '问题记录'
-DEVICE = '/dev/video11'
-ISP = Path('/proc/rkisp0-vir0')
+ISP = next((path for path in (Path('/proc/rkisp-unite0'), Path('/proc/rkisp0-vir0'))
+            if path.is_file()), Path('/proc/rkisp0-vir0'))
 CIF = Path('/proc/rkcif-mipi-lvds')
 CIF_DEBUG = Path('/sys/module/video_rkcif/parameters/debug')
 ISP_DEBUG = Path('/sys/module/video_rkisp/parameters/debug')
@@ -28,6 +28,15 @@ PARAMETERS = {
 }
 
 
+def mainpath_device():
+    nodes = [p for p in Path('/sys/class/video4linux').glob('video*')
+             if (p / 'name').read_text().strip() == 'rkisp_mainpath'
+             and (p / 'device').resolve().name == 'rkisp0-vir0']
+    if len(nodes) != 1:
+        raise RuntimeError('Could not locate one CAM0 ISP mainpath')
+    return '/dev/' + nodes[0].name
+
+
 def require_idle(boot):
     paths = (RECORDS / 'board-monitor' / boot).glob('samples-*.ndjson')
     latest = max((p.stat().st_mtime for p in paths), default=0)
@@ -38,7 +47,7 @@ def require_idle(boot):
 
 
 def video_command(*args, check=True):
-    return subprocess.run(['v4l2-ctl', '-d', DEVICE, *args], check=check,
+    return subprocess.run(['v4l2-ctl', '-d', mainpath_device(), *args], check=check,
                           capture_output=True, text=True, timeout=5).stdout
 
 
@@ -47,7 +56,7 @@ def read_format():
     size = re.search(r'Width/Height\s+: (\d+)/(\d+)', info)
     pixel = re.search(r"Pixel Format\s+: '([^']+)'", info)
     if not size or not pixel:
-        raise RuntimeError(f'Could not read {DEVICE} format')
+        raise RuntimeError('Could not read CAM0 ISP mainpath format')
     return (*map(int, size.groups()), pixel[1])
 
 
@@ -82,12 +91,12 @@ def measure(log, boot, fmt, online=False):
     require_idle(boot)
     video_command(format_option(fmt))
     if read_format() != fmt:
-        raise RuntimeError(f'{DEVICE} did not negotiate {fmt}')
+        raise RuntimeError(f'CAM0 ISP mainpath did not negotiate {fmt}')
     emit(log, f'{datetime.now().astimezone().isoformat()} start {fmt}')
     if online:
         emit(log, f'before STREAMON: {sensor_vblank()}')
     start = time.monotonic()
-    command = ['timeout', '-k', '2s', '9s', 'v4l2-ctl', '-d', DEVICE, '--verbose',
+    command = ['timeout', '-k', '2s', '9s', 'v4l2-ctl', '-d', mainpath_device(), '--verbose',
                '--stream-mmap=6', '--stream-poll', f'--stream-count={FRAME_COUNT}',
                '--stream-to=/dev/null']
     with tempfile.TemporaryFile(mode='w+t') as capture:
@@ -166,6 +175,8 @@ def main():
                        help='Capture CIF and RKISP readback debug logs during one 4K NV12 run')
     parser.add_argument('--online', action='store_true',
                         help='Test one 4K online ISP run (sensor mode 11 or 14)')
+    parser.add_argument('--unite', action='store_true',
+                        help='Require the dual ISP configuration for the online comparison')
     parser.add_argument('--raw-buffers', type=int, choices=(3, 6, 8), default=6,
                         help='Set the internal RAW buffer count for rkisp0-vir0 (default: 6)')
     args = parser.parse_args()
@@ -174,6 +185,10 @@ def main():
     mode = int.from_bytes((SENSOR / 'of_node/rockchip,imx415-capture-mode').read_bytes(), 'big')
     if mode not in ((11, 14) if args.online else (11,)):
         parser.error('Boot into CAM0 mode 11 (4K90) or mode 14 (4K84, online only) first.')
+    if args.unite and (not args.online or mode != 14 or ISP.name != 'rkisp-unite0'):
+        parser.error('Use --online --unite after booting the 4K84 unite overlay.')
+    if ISP.name == 'rkisp-unite0' and not args.online:
+        parser.error('Use --online for the current unite comparison.')
     boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
     signal.signal(signal.SIGTERM, stop)
     with Path('/run/lock/imx415-readback-test.lock').open('w') as lock:
@@ -181,9 +196,12 @@ def main():
         require_idle(boot)
         original_fmt = read_format()
         prefix = f'4k-mode{mode}-nv12-online' if args.online else '4k90-nv12-output-compare'
+        if ISP.name == 'rkisp-unite0':
+            prefix += '-unite'
         log_path = RECORDS / f'{prefix}-{datetime.now():%Y%m%d-%H%M%S}.log'
         with log_path.open('x') as log, ExitStack() as restore:
             emit(log, f'boot={boot} log={log_path}')
+            emit(log, f'ISP={ISP.name} mainpath={mainpath_device()}')
             raw_buf_parameter = '/sys/module/video_rkisp/parameters/vicap_raw_buf'
             parameters = PARAMETERS.copy()
             if args.online:

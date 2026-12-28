@@ -61,7 +61,7 @@ def sample():
     watchdog = {p.name: fields(p, ("identity", "bootstatus", "status", "state"))
                 for p in Path("/sys/class/watchdog").glob("watchdog*")}
     camera = {}
-    for name in ("rkisp0-vir0", "rkcif-mipi-lvds"):
+    for name in ("rkisp0-vir0", "rkisp-unite0", "rkcif-mipi-lvds"):
         content = read("/proc/" + name) or ""
         camera[name] = [line.strip() for line in content.splitlines()
                         if re.search(r"Interrupt|^Output\s|^Isp online|frame amount|"
@@ -184,7 +184,8 @@ def main():
                 raise RuntimeError(f"kernel log follower exited with {kernel.returncode}")
             if count % 5 == 0:
                 peak = max(data["thermal_mC"].values(), default=0) / 1000
-                isp = next((line for line in data["camera"]["rkisp0-vir0"]
+                isp = next((line for name in ("rkisp0-vir0", "rkisp-unite0")
+                            for line in data["camera"][name]
                             if line.startswith("Interrupt")), "ISP unavailable")
                 memory = data["mem_kB"].get("MemAvailable", 0) / 1024
                 print(f'{data["time"]} uptime={data["uptime_s"]:.1f}s '
