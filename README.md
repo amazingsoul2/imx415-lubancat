@@ -278,3 +278,21 @@ sudo bash install-dev.sh --4k90-unite
 ```
 
 安装成功后重启，使用 `sudo python3 tools/test-4k90-readback.py --online --unite` 进行采集。测试脚本在采集期间同步写入状态日志和逐帧日志，`--frames` 支持 1–2700 帧。
+
+### 4K90 连续稳定性测试
+
+在已启动 `--4k90-unite`、后台板端监测正常、CAM0 空闲且主采集节点为 3840×2160 NV12 的板卡上，直接运行普通用户测试程序。程序临时编译 C 采集器，以 V4L2 MMAP 连续采集默认 1800 秒，使用单调时钟计时。每秒输出累计帧数、帧率、启动序号跳变、后续缺帧、缓冲错误、NV12 像素抽样、温度和 CIF/ISP 计数。采集期间同步写入日志和逐帧元数据，不保存原始视频。
+
+```bash
+python3 tools/test-4k90-stability.py
+```
+
+可独立后台启动，程序结束或异常中断后日志仍保留在 `问题记录/4k90-stability-*.log` 和对应 `.frames.log`。异常重启后结合 `问题记录/board-monitor/<boot-id>/` 还原最后状态。
+
+```bash
+systemd-run --user --unit=imx415-4k90-stability --property=Restart=no \
+    /usr/bin/python3 "$PWD/tools/test-4k90-stability.py"
+journalctl --user -fu imx415-4k90-stability.service
+```
+
+测试结束时输出 `PASS`、`REVIEW` 或 `INCOMPLETE`。PASS 要求正常 STREAMOFF、采集满指定时长、平均帧率 89.5–90.7 FPS、启动首秒以外无序号缺口或异常、无缓冲错误和全黑抽样、采样 CIF/ISP 错误为零且独立监测持续更新。启动 SoT 和重复/中性色度抽样也会记录，结合现场画面分析。
