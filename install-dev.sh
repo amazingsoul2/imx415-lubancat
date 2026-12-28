@@ -11,9 +11,10 @@ if [[ $# -eq 1 && $1 == --overlay-guard ]]; then
     guard_only=true
 elif [[ $# -eq 1 && $1 == --boot-config-only ]]; then
     boot_config_only=true
-elif [[ $# -eq 1 && $1 == --4k84-unite ]]; then
-    experiment=4k84-unite
-    overlay=rk3588s-lubancat-4-cam0-imx415-3840x2160-84fps-unite-dev-overlay.dtbo
+elif [[ $# -eq 1 && ( $1 == --4k84-unite || $1 == --4k90-unite ) ]]; then
+    experiment=${1#--}
+    rate=${experiment#4k}
+    overlay=rk3588s-lubancat-4-cam0-imx415-3840x2160-${rate%-unite}fps-unite-dev-overlay.dtbo
 elif [[ $# -eq 1 && ( $1 == --4k90 || $1 == --4k60 || $1 == --4k82 || $1 == --4k84 ) ]]; then
     experiment=${1#--}
     overlay=rk3588s-lubancat-4-cam0-imx415-3840x2160-${experiment#4k}fps-dev-overlay.dtbo
@@ -24,7 +25,7 @@ elif [[ $# -eq 1 && $1 == --720p90-no-lsc ]]; then
     overlay=rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay.dtbo
     iq_source=iqfiles/imx415_CMK-OT2022-PX1_IR0147-50IRC-8M-F20-720p90-no-lsc.json
 elif [[ $# -ne 0 ]]; then
-    echo "Usage: $0 [--overlay-guard | --boot-config-only | --720p90 | --720p90-no-lsc | --4k90 | --4k60 | --4k82 | --4k84 | --4k84-unite]" >&2
+    echo "Usage: $0 [--overlay-guard | --boot-config-only | --720p90 | --720p90-no-lsc | --4k90 | --4k60 | --4k82 | --4k84 | --4k84-unite | --4k90-unite]" >&2
     exit 1
 fi
 
@@ -53,6 +54,7 @@ install_guard() {
         rk3588s-lubancat-4-cam0-imx415-3840x2160-82fps-dev-overlay.dtbo
         rk3588s-lubancat-4-cam0-imx415-3840x2160-84fps-dev-overlay.dtbo
         rk3588s-lubancat-4-cam0-imx415-3840x2160-84fps-unite-dev-overlay.dtbo
+        rk3588s-lubancat-4-cam0-imx415-3840x2160-90fps-unite-dev-overlay.dtbo
     )
     command -v fdtoverlay fdtget >/dev/null
     mountpoint -q "$firmware"

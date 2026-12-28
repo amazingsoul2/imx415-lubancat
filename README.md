@@ -254,7 +254,7 @@ sudo python3 tools/test-4k90-readback.py --online
 
 ### 双 ISP 联合处理对照
 
-单 ISP 长消隐实测确认 1.281–1.329 ms 消隐时间，CIF 约 83.8 FPS，ISP 仍报输入尺寸错误且无 NV12 输出。下一轮使用相同模式 14，对比 `rkisp-unite` 联合处理。联合设备树已通过离线合并与保护钩子验证，实机待验。
+单 ISP 长消隐实测确认 1.281–1.329 ms 消隐时间，CIF 约 83.8 FPS，ISP 仍报输入尺寸错误且无 NV12 输出。相同模式 14 使用 `rkisp-unite` 后已完成 240 帧在线 NV12 采集，实测 83.831 FPS，ISP ErrCnt=0，实际彩色场景验证通过。后续约 30 秒基线试验期间板端异常重启，长时间稳定性待验，详见[问题记录](问题记录/README.md)。
 
 ```bash
 make overlay
@@ -268,3 +268,11 @@ sudo python3 tools/test-4k90-readback.py --online --unite
 ```
 
 切回单 ISP 长消隐模式使用 `sudo bash install-dev.sh --4k84` 后重启。
+
+4K90 联合方案（`--4k90-unite`）已完成设备树编译和离线校验。待板级异常重启排查后进行实机短测。
+
+```bash
+sudo bash install-dev.sh --4k90-unite
+```
+
+安装成功后重启，使用 `sudo python3 tools/test-4k90-readback.py --online --unite` 进行采集。测试脚本在采集期间同步写入状态日志和逐帧日志，`--frames` 支持 1–2700 帧。

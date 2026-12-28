@@ -8,23 +8,4 @@
 	rockchip,imx415-capture-mode = <14>;
 };
 
-/* The two independent hardware instances share resources with unite. */
-&rkisp0 { status = "disabled"; };
-&rkisp1 { status = "disabled"; };
-&isp0_mmu { status = "disabled"; };
-&isp1_mmu { status = "disabled"; };
-&rkisp_unite { status = "okay"; };
-&rkisp_unite_mmu { status = "okay"; };
-
-&rkisp0_vir0 {
-	status = "okay";
-	rockchip,hw = <&rkisp_unite>;
-};
-
-&rkisp0_vir1 { status = "disabled"; };
-&rkisp0_vir2 { status = "disabled"; };
-&rkisp0_vir3 { status = "disabled"; };
-&rkisp1_vir0 { status = "disabled"; };
-&rkisp1_vir1 { status = "disabled"; };
-&rkisp1_vir2 { status = "disabled"; };
-&rkisp1_vir3 { status = "disabled"; };
+/include/ "rk3588s-lubancat-4-cam0-imx415-unite.dtsi"

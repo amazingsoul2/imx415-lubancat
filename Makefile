@@ -17,13 +17,16 @@ DEV_OVERLAY_4K60 := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0
 DEV_OVERLAY_4K82 := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-82fps-dev-overlay
 DEV_OVERLAY_4K84 := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-84fps-dev-overlay
 DEV_OVERLAY_4K84_UNITE := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-84fps-unite-dev-overlay
+DEV_OVERLAY_4K90_UNITE := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-90fps-unite-dev-overlay
 
 .PHONY: all overlay clean
 
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) modules
 
-overlay: $(DEV_OVERLAY).dtbo $(DEV_OVERLAY_720P).dtbo $(DEV_OVERLAY_4K90).dtbo $(DEV_OVERLAY_4K60).dtbo $(DEV_OVERLAY_4K82).dtbo $(DEV_OVERLAY_4K84).dtbo $(DEV_OVERLAY_4K84_UNITE).dtbo
+overlay: $(DEV_OVERLAY).dtbo $(DEV_OVERLAY_720P).dtbo $(DEV_OVERLAY_4K90).dtbo $(DEV_OVERLAY_4K60).dtbo $(DEV_OVERLAY_4K82).dtbo $(DEV_OVERLAY_4K84).dtbo $(DEV_OVERLAY_4K84_UNITE).dtbo $(DEV_OVERLAY_4K90_UNITE).dtbo
+
+$(DEV_OVERLAY_4K84_UNITE).dtbo $(DEV_OVERLAY_4K90_UNITE).dtbo: $(dir $(DEV_OVERLAY_4K84_UNITE))rk3588s-lubancat-4-cam0-imx415-unite.dtsi
 
 %.dtbo: %.dts
 	$(DTC) -@ -I dts -O dtb -o $@ $<

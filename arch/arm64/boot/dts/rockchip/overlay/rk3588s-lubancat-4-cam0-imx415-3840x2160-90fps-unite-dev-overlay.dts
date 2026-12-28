@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+&dcphy0_imx415 {
+	compatible = "sony,imx415-dev";
+	rockchip,imx415-capture-mode = <11>;
+};
+
+/include/ "rk3588s-lubancat-4-cam0-imx415-unite.dtsi"
