@@ -208,25 +208,27 @@ v4l2-ctl -d /dev/video11 --get-fmt-video
 v4l2-ctl -d /dev/video11 --stream-mmap=6 --stream-count=180 --stream-to=/dev/null --stream-poll
 ```
 
-## CAM0 4K90 RAW10 实验（2026-12-28）
+## CAM0 4K90 采集（2026-12-28）
 
-**4K90 RAW10 已通过 30 秒连续采集，4K90 彩色 NV12 仍在开发。** CAM0 使用 4 Lane、每 Lane 2.376 Gbps，接收端 LP ESC 极性和 RX skew=1 已实测通过。2705 帧序号连续，实际 90.119 FPS。采样期间 CRC、ECC2 和 CIF 尺寸错误为 0，开流时出现一次 SoT 同步告警。
+**4K90 双 ISP 在线彩色 NV12 短测已通过，实际 90.156 FPS。** CAM0 使用 4 Lane、每 Lane 2.376 Gbps，接收端 LP ESC 极性和 RX skew=1 已实测通过。RAW10 连续 30 秒获得 2705 帧，序号连续，实际 90.119 FPS。双 ISP NV12 短测获得 240/240 帧，彩色场景验证通过。采样期间 CRC、ECC2、CIF 尺寸和 ISP 错误为 0，开流有 SoT/短消隐告警，持续稳定性仍待验。
 
 | 模式 | RAW10 | ISP NV12 |
 | --- | --- | --- |
 | 4K60 | 60 FPS | 约 59.5 FPS，已录制 MP4 |
 | 4K82.5（实验） | 82.50 FPS | 在线输出超时，回读未持续 |
-| 4K90（实验） | 90.119 FPS，30 秒 | 在线输出超时，自动回读有彩色帧但随后停流 |
+| 4K84 联合 ISP（实验） | CIF 约 83.8 FPS | 83.831 FPS，240 帧，彩色验证通过 |
+| 4K90 联合 ISP | 90.119 FPS，30 秒 | 90.156 FPS，240 帧，彩色验证通过 |
 
-驱动 00.01.0f 将 4K90 的已验证 RX skew=1 设置为默认值，该版本已编译，待安装后复验。使用 `--4k90` 选择模式 11，`--4k82` 选择模式 13。4K60 保留模式 12。安装前需启用原厂 CAM0 4K30 overlay 并检查后台监测。
+驱动 00.01.10 使用已验证 RX skew=1 默认值。使用 `--4k90-unite` 选择模式 11 和联合 ISP（彩色短测已验证），`--4k90` 选择模式 11 单 ISP，`--4k82` 选择模式 13。4K60 保留模式 12。安装前需启用原厂 CAM0 4K30 overlay 并检查后台监测。
 
-在线 ISP 输入尺寸错误（[#14](https://github.com/amazingsoul2/imx415-lubancat/issues/14)）、自动回读缺缓冲后 DMA 槽地址覆盖（[#15](https://github.com/amazingsoul2/imx415-lubancat/issues/15)）的实测日志摘要见[问题记录](问题记录/README.md#4k90-cif-和-rkisp-联合跟踪)。故障定位与彩色输出的持续帧率仍需验收。
+单 ISP 在线输入尺寸错误（[#14](https://github.com/amazingsoul2/imx415-lubancat/issues/14)）已在联合 ISP 在线短测中解除。自动回读缺缓冲后 DMA 槽地址覆盖（[#15](https://github.com/amazingsoul2/imx415-lubancat/issues/15)）及异常重启（[#9](https://github.com/amazingsoul2/imx415-lubancat/issues/9)）仍需跟踪。详见[问题记录](问题记录/README.md#4k90-双-isp-彩色在线输出实测)。
 
 ```mermaid
 flowchart LR
     A[IMX415 4K90] --> B[MIPI D-PHY]
     B --> C[RKCIF 90 FPS RAW10]
-    C -->|在线| D[RKISP 输入尺寸错误]
+    C -->|双 ISP 在线| H[联合 ISP 90.156 FPS NV12]
+    C -->|单 ISP 在线| D[RKISP 输入尺寸错误]
     C -->|自动回读| E[DDR RAW 双缓冲]
     E --> F[RKISP 短时彩色 NV12]
     F -->|缓冲区归还| E
@@ -269,7 +271,7 @@ sudo python3 tools/test-4k90-readback.py --online --unite
 
 切回单 ISP 长消隐模式使用 `sudo bash install-dev.sh --4k84` 后重启。
 
-4K90 联合方案（`--4k90-unite`）已完成设备树编译和离线校验。待板级异常重启排查后进行实机短测。
+4K90 联合方案（`--4k90-unite`）已完成 240 帧采集和彩色图像实机短测，长期稳定性待验。
 
 ```bash
 sudo bash install-dev.sh --4k90-unite
