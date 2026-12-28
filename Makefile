@@ -12,14 +12,16 @@ DTC ?= dtc
 DEV_OVERLAY := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-dev-overlay
 DEV_OVERLAY_720P := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay
 
+DEV_OVERLAY_4K90 := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-90fps-dev-overlay
 DEV_OVERLAY_4K60 := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-60fps-dev-overlay
+DEV_OVERLAY_4K82 := arch/arm64/boot/dts/rockchip/overlay/rk3588s-lubancat-4-cam0-imx415-3840x2160-82fps-dev-overlay
 
 .PHONY: all overlay clean
 
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) modules
 
-overlay: $(DEV_OVERLAY).dtbo $(DEV_OVERLAY_720P).dtbo $(DEV_OVERLAY_4K60).dtbo
+overlay: $(DEV_OVERLAY).dtbo $(DEV_OVERLAY_720P).dtbo $(DEV_OVERLAY_4K90).dtbo $(DEV_OVERLAY_4K60).dtbo $(DEV_OVERLAY_4K82).dtbo
 
 %.dtbo: %.dts
 	$(DTC) -@ -I dts -O dtb -o $@ $<

@@ -11,7 +11,7 @@ if [[ $# -eq 1 && $1 == --overlay-guard ]]; then
     guard_only=true
 elif [[ $# -eq 1 && $1 == --boot-config-only ]]; then
     boot_config_only=true
-elif [[ $# -eq 1 && $1 == --4k60 ]]; then
+elif [[ $# -eq 1 && ( $1 == --4k90 || $1 == --4k60 || $1 == --4k82 ) ]]; then
     experiment=${1#--}
     overlay=rk3588s-lubancat-4-cam0-imx415-3840x2160-${experiment#4k}fps-dev-overlay.dtbo
 elif [[ $# -eq 1 && $1 == --720p90 ]]; then
@@ -21,7 +21,7 @@ elif [[ $# -eq 1 && $1 == --720p90-no-lsc ]]; then
     overlay=rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay.dtbo
     iq_source=iqfiles/imx415_CMK-OT2022-PX1_IR0147-50IRC-8M-F20-720p90-no-lsc.json
 elif [[ $# -ne 0 ]]; then
-    echo "Usage: $0 [--overlay-guard | --boot-config-only | --720p90 | --720p90-no-lsc | --4k60]" >&2
+    echo "Usage: $0 [--overlay-guard | --boot-config-only | --720p90 | --720p90-no-lsc | --4k90 | --4k60 | --4k82]" >&2
     exit 1
 fi
 
@@ -45,7 +45,9 @@ install_guard() {
     local overlays=(
         rk3588s-lubancat-4-cam0-imx415-dev-overlay.dtbo
         rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay.dtbo
+        rk3588s-lubancat-4-cam0-imx415-3840x2160-90fps-dev-overlay.dtbo
         rk3588s-lubancat-4-cam0-imx415-3840x2160-60fps-dev-overlay.dtbo
+        rk3588s-lubancat-4-cam0-imx415-3840x2160-82fps-dev-overlay.dtbo
     )
     command -v fdtoverlay fdtget >/dev/null
     mountpoint -q "$firmware"
@@ -110,7 +112,7 @@ camera = [line for line in active if '-cam0-imx415-' in line
 if len(camera) != 1:
     sys.exit('Enable exactly one original CAM0 IMX415 capture overlay first.')
 if '-3840x2160-' in overlay and not camera[0].endswith('-cam0-imx415-3840x2160-30fps-overlay.dtbo'):
-    sys.exit('The 4K60 overlay requires the original CAM0 4K30 overlay.')
+    sys.exit('The experimental 4K overlay requires the original CAM0 4K30 overlay.')
 
 bootargs = [i for i, line in enumerate(lines) if line.startswith('bootargs=')]
 if len(bootargs) != 1:

@@ -62,12 +62,13 @@
 #include "cam-sleep-wakeup.h"
 #endif
 
-#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x0b)
+#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x0f)
 
 #ifndef V4L2_CID_DIGITAL_GAIN
 #define V4L2_CID_DIGITAL_GAIN		V4L2_CID_GAIN
 #endif
 
+#define MIPI_FREQ_1039_5M			1039500000
 #define MIPI_FREQ_1188M			1188000000
 #define MIPI_FREQ_891M			891000000
 #define MIPI_FREQ_446M			446000000
@@ -282,6 +283,37 @@ static struct rkmodule_csi_dphy_param dcphy_param = {
 	.data_hs_term_sel = {2, 2, 2, 2},
 	.reserved = {0},
 };
+
+/* 4K90 RX A/B test. The HDR profile supplies the LP escape-clock polarity. */
+static bool dcphy_4k90_escclk = true;
+module_param(dcphy_4k90_escclk, bool, 0644);
+MODULE_PARM_DESC(dcphy_4k90_escclk,
+		 "Use IMX415 HDR escape-clock polarities for the 4-lane 4K90 mode");
+
+/* Code 1 passed continuous RAW10 capture on the LubanCat-4 CAM0 link. */
+static int dcphy_4k90_skew = 1;
+
+static int imx415_set_4k90_skew(const char *value, const struct kernel_param *param)
+{
+	int skew, ret;
+
+	ret = kstrtoint(value, 0, &skew);
+	if (ret)
+		return ret;
+	/* The Samsung D-PHY driver accepts a five-bit DESKEW_CON2 value. */
+	if (skew < -1 || skew > 0x1f)
+		return -ERANGE;
+	WRITE_ONCE(*(int *)param->arg, skew);
+	return 0;
+}
+
+static const struct kernel_param_ops imx415_4k90_skew_ops = {
+	.set = imx415_set_4k90_skew,
+	.get = param_get_int,
+};
+module_param_cb(dcphy_4k90_skew, &imx415_4k90_skew_ops, &dcphy_4k90_skew, 0644);
+MODULE_PARM_DESC(dcphy_4k90_skew,
+		 "4K90 RX lane skew (default 1, 0-31, -1 uses per-lane values)");
 
 #define to_imx415(sd) container_of(sd, struct imx415, subdev)
 
@@ -702,6 +734,92 @@ static __maybe_unused const struct regval imx415_linear_10bit_3864x2192_891M_reg
 	{0x4026, 0x5F},
 	{0x4028, 0x2F},
 	{0x4074, 0x01},
+	{REG_NULL, 0x00},
+};
+
+/* Full-pixel RAW10, 37.125 MHz input clock, 2.376 Gbps per lane. */
+static const struct regval imx415_linear_10bit_3864x2192_2376M_regs[] = {
+	{0x3020, 0x00},
+	{0x3021, 0x00},
+	{0x3022, 0x00},
+	{0x3024, 0xCA},
+	{0x3025, 0x08},
+	{0x3028, 0x6E},
+	{0x3029, 0x01},
+	{0x302C, 0x00},
+	{0x302D, 0x00},
+	{0x3033, 0x00},
+	{0x3050, 0x08},
+	{0x3051, 0x00},
+	{0x3054, 0x19},
+	{0x3058, 0x3E},
+	{0x3060, 0x25},
+	{0x3064, 0x4A},
+	{0x30CF, 0x00},
+	{0x3115, 0x00},
+	{0x3118, 0x00},
+	{0x3119, 0x01},
+	{0x311A, 0xE0},
+	{0x311B, 0x00},
+	{0x3260, 0x01},
+	{0x4001, 0x03},
+	{0x4002, 0x00},
+	{0x400C, 0x01},
+	{0x4018, 0xE7},
+	{0x401A, 0x8F},
+	{0x401C, 0x8F},
+	{0x401E, 0x7F},
+	{0x401F, 0x02},
+	{0x4020, 0x97},
+	{0x4022, 0x0F},
+	{0x4023, 0x01},
+	{0x4024, 0x97},
+	{0x4026, 0xF7},
+	{0x4028, 0x7F},
+	{0x4074, 0x00},
+	{REG_NULL, 0x00},
+};
+
+/* Full-pixel RAW10, 37.125 MHz input clock, 2.079 Gbps per lane. */
+static const struct regval imx415_linear_10bit_3864x2192_2079M_regs[] = {
+	{0x3020, 0x00},
+	{0x3021, 0x00},
+	{0x3022, 0x00},
+	{0x3024, 0xCA},
+	{0x3025, 0x08},
+	{0x3028, 0x90},
+	{0x3029, 0x01},
+	{0x302C, 0x00},
+	{0x302D, 0x00},
+	{0x3033, 0x02},
+	{0x3050, 0x08},
+	{0x3051, 0x00},
+	{0x3054, 0x19},
+	{0x3058, 0x3E},
+	{0x3060, 0x25},
+	{0x3064, 0x4A},
+	{0x30CF, 0x00},
+	{0x3115, 0x00},
+	{0x3118, 0xE0},
+	{0x3119, 0x00},
+	{0x311A, 0xE0},
+	{0x311B, 0x00},
+	{0x3260, 0x01},
+	{0x4001, 0x03},
+	{0x4002, 0x00},
+	{0x400C, 0x01},
+	{0x4018, 0xD7},
+	{0x401A, 0x7F},
+	{0x401C, 0x7F},
+	{0x401E, 0x37},
+	{0x401F, 0x02},
+	{0x4020, 0x87},
+	{0x4022, 0xEF},
+	{0x4023, 0x00},
+	{0x4024, 0x87},
+	{0x4026, 0xDF},
+	{0x4028, 0x6F},
+	{0x4074, 0x00},
 	{REG_NULL, 0x00},
 };
 
@@ -2149,7 +2267,29 @@ static const struct imx415_mode supported_modes[] = {
 		.xvclk = IMX415_XVCLK_FREQ_37M,
 	},
 	{
-		/* DT capture_mode 12: 74.25 MHz / (550 * 2250) = 60 Hz. */
+		/* capture_mode 11: 74.25 MHz / (366 * 2250) = 90.164 Hz. */
+		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+		.width = 3864,
+		.height = 2192,
+		.max_fps = {
+			.numerator = 61,
+			.denominator = 5500,
+		},
+		.exp_def = 0x08ca - 0x08,
+		/* 950.4 Mpixel/s at a line period of 366 / 74.25 MHz. */
+		.hts_def = 4685,
+		.vts_def = 0x08ca,
+		.vts_min = 0x08ca,
+		.global_reg_list = imx415_global_10bit_3864x2192_regs,
+		.reg_list = imx415_linear_10bit_3864x2192_2376M_regs,
+		.hdr_mode = NO_HDR,
+		.mipi_freq_idx = 4,
+		.bpp = 10,
+		.vc[PAD0] = 0,
+		.xvclk = IMX415_XVCLK_FREQ_37M,
+	},
+	{
+		/* capture_mode 12: 74.25 MHz / (550 * 2250) = 60 Hz. */
 		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
 		.width = 3864,
 		.height = 2192,
@@ -2166,6 +2306,28 @@ static const struct imx415_mode supported_modes[] = {
 		.reg_list = imx415_linear_10bit_3864x2192_1782M_regs,
 		.hdr_mode = NO_HDR,
 		.mipi_freq_idx = 3,
+		.bpp = 10,
+		.vc[PAD0] = 0,
+		.xvclk = IMX415_XVCLK_FREQ_37M,
+	},
+	{
+		/* capture_mode 13: 74.25 MHz / (400 * 2250) = 82.5 Hz. */
+		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+		.width = 3864,
+		.height = 2192,
+		.max_fps = {
+			.numerator = 2,
+			.denominator = 165,
+		},
+		.exp_def = 0x08ca - 0x08,
+		/* 831.6 Mpixel/s at a line period of 400 / 74.25 MHz. */
+		.hts_def = 4480,
+		.vts_def = 0x08ca,
+		.vts_min = 0x08ca,
+		.global_reg_list = imx415_global_10bit_3864x2192_regs,
+		.reg_list = imx415_linear_10bit_3864x2192_2079M_regs,
+		.hdr_mode = NO_HDR,
+		.mipi_freq_idx = 5,
 		.bpp = 10,
 		.vc[PAD0] = 0,
 		.xvclk = IMX415_XVCLK_FREQ_37M,
@@ -2241,6 +2403,7 @@ static const s64 link_freq_items[] = {
 	MIPI_FREQ_743M,
 	MIPI_FREQ_891M,
 	MIPI_FREQ_1188M,
+	MIPI_FREQ_1039_5M,
 };
 
 /* Write registers up to 4 at a time */
@@ -3172,7 +3335,22 @@ static long imx415_ioctl(struct v4l2_subdev *sd, unsigned int cmd, void *arg)
 		ret = imx415_get_channel_info(imx415, ch_info);
 		break;
 	case RKMODULE_GET_CSI_DPHY_PARAM:
-		if (imx415->cur_mode->hdr_mode == HDR_X2) {
+		if (imx415->cur_mode->reg_list == imx415_linear_10bit_3864x2192_2376M_regs &&
+		    READ_ONCE(dcphy_4k90_escclk)) {
+			int skew = READ_ONCE(dcphy_4k90_skew);
+			unsigned int lane;
+
+			dphy_param = arg;
+			*dphy_param = dcphy_param;
+			/* Retain the RK3588 receiver's default LP voltage reference. */
+			dphy_param->lp_vol_ref = 3;
+			if (skew >= 0)
+				for (lane = 0; lane < IMX415_4LANES; lane++)
+					dphy_param->skew_data_cal_clk[lane] = skew;
+			dev_info(&imx415->client->dev,
+				 "4K90 RX using IMX415 escape-clock polarities, skew override %d\n",
+				 skew);
+		} else if (imx415->cur_mode->hdr_mode == HDR_X2) {
 			dphy_param = (struct rkmodule_csi_dphy_param *)arg;
 			*dphy_param = dcphy_param;
 			dev_info(&imx415->client->dev,
@@ -4152,10 +4330,6 @@ static int imx415_probe(struct i2c_client *client,
 			imx415->capture_mode = 0;
 			dev_warn(dev, "No capture mode specified, using mode 0\n");
 		}
-		/* Keep the mode ID used by the deployed 4K60 overlay. */
-		if (imx415->supported_modes == supported_modes &&
-		    imx415->capture_mode == 12)
-			imx415->capture_mode = ARRAY_SIZE(supported_modes) - 1;
 		if (imx415->capture_mode >= imx415->cfg_num) {
 			dev_err(dev, "Invalid capture mode %u (mode count %u)\n",
 				imx415->capture_mode, imx415->cfg_num);

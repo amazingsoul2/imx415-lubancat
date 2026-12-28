@@ -12,9 +12,11 @@ restore = guard['restore']
 firmware = guard['FIRMWARE']
 cache = project / 'arch/arm64/boot/dts/rockchip/overlay'
 original = (firmware / 'uEnv/uEnv-lubancat-4.txt').read_text()
-name = guard['HD']
-if f'dtoverlay=/dtb/overlay/{name}' not in original.splitlines():
-    raise SystemExit('Run on LubanCat-4 with the CAM0 720p90 overlay enabled.')
+names = [name for name in (guard['HD'], *guard['UHD_MODES'])
+         if f'dtoverlay=/dtb/overlay/{name}' in original.splitlines()]
+if len(names) != 1:
+    raise SystemExit('Run on LubanCat-4 with one CAM0 720p90 or 4K development overlay enabled.')
+name = names[0]
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
