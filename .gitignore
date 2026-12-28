@@ -12,3 +12,4 @@ modules.order
 /问题记录/*.log
 /问题记录/isp-test-*.png
 /问题记录/鲁班猫4_HDMI黑屏故障复盘与修复记录.md
+/问题记录/board-monitor/

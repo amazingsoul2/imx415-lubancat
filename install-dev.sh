@@ -2,6 +2,7 @@
 set -euo pipefail
 
 boot_config_only=false
+experiment=
 guard_only=false
 overlay=rk3588s-lubancat-4-cam0-imx415-dev-overlay.dtbo
 iq_source=
@@ -10,6 +11,9 @@ if [[ $# -eq 1 && $1 == --overlay-guard ]]; then
     guard_only=true
 elif [[ $# -eq 1 && $1 == --boot-config-only ]]; then
     boot_config_only=true
+elif [[ $# -eq 1 && $1 == --4k60 ]]; then
+    experiment=${1#--}
+    overlay=rk3588s-lubancat-4-cam0-imx415-3840x2160-${experiment#4k}fps-dev-overlay.dtbo
 elif [[ $# -eq 1 && $1 == --720p90 ]]; then
     overlay=rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay.dtbo
     iq_source=iqfiles/imx415_CMK-OT2022-PX1_IR0147-50IRC-8M-F20-720p90.json
@@ -17,7 +21,7 @@ elif [[ $# -eq 1 && $1 == --720p90-no-lsc ]]; then
     overlay=rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay.dtbo
     iq_source=iqfiles/imx415_CMK-OT2022-PX1_IR0147-50IRC-8M-F20-720p90-no-lsc.json
 elif [[ $# -ne 0 ]]; then
-    echo "Usage: $0 [--overlay-guard | --boot-config-only | --720p90 | --720p90-no-lsc]" >&2
+    echo "Usage: $0 [--overlay-guard | --boot-config-only | --720p90 | --720p90-no-lsc | --4k60]" >&2
     exit 1
 fi
 
@@ -41,12 +45,13 @@ install_guard() {
     local overlays=(
         rk3588s-lubancat-4-cam0-imx415-dev-overlay.dtbo
         rk3588s-lubancat-4-cam0-imx415-1280x720-90fps-dev-overlay.dtbo
+        rk3588s-lubancat-4-cam0-imx415-3840x2160-60fps-dev-overlay.dtbo
     )
     command -v fdtoverlay fdtget >/dev/null
     mountpoint -q "$firmware"
     for file in "${overlays[@]}"; do
         if [[ ! -s ${overlay_source%/*}/$file ]]; then
-            echo 'Build both overlays with make overlay first.' >&2
+            echo 'Build the overlays with make overlay first.' >&2
             exit 1
         fi
     done
@@ -104,6 +109,8 @@ camera = [line for line in active if '-cam0-imx415-' in line
           and not line.endswith('-dev-overlay.dtbo')]
 if len(camera) != 1:
     sys.exit('Enable exactly one original CAM0 IMX415 capture overlay first.')
+if '-3840x2160-' in overlay and not camera[0].endswith('-cam0-imx415-3840x2160-30fps-overlay.dtbo'):
+    sys.exit('The 4K60 overlay requires the original CAM0 4K30 overlay.')
 
 bootargs = [i for i, line in enumerate(lines) if line.startswith('bootargs=')]
 if len(bootargs) != 1:
@@ -164,10 +171,17 @@ if [[ -n $iq_source ]]; then
     install -m 644 "$iq_source" "$iq_target"
     echo "Installed $iq_source as $iq_target for the next boot."
 fi
+if [[ -n $experiment && ! -e $boot_config.before-$experiment ]]; then
+    cp -p -- "$boot_config" "$boot_config.before-$experiment"
+fi
 install -m 644 "$new_config" "$boot_config.new"
 mv -fT "$boot_config.new" "$boot_config"
 sync
 
 echo 'IMX415 test module and boot overlay installed successfully.'
 echo 'Reboot to test the new driver. Original boot configuration:'
-echo "$boot_config.before-imx415-dev"
+if [[ -n $experiment ]]; then
+    echo "$boot_config.before-$experiment"
+else
+    echo "$boot_config.before-imx415-dev"
+fi

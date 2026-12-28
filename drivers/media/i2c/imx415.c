@@ -62,7 +62,7 @@
 #include "cam-sleep-wakeup.h"
 #endif
 
-#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x09)
+#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x0b)
 
 #ifndef V4L2_CID_DIGITAL_GAIN
 #define V4L2_CID_DIGITAL_GAIN		V4L2_CID_GAIN
@@ -702,6 +702,49 @@ static __maybe_unused const struct regval imx415_linear_10bit_3864x2192_891M_reg
 	{0x4026, 0x5F},
 	{0x4028, 0x2F},
 	{0x4074, 0x01},
+	{REG_NULL, 0x00},
+};
+
+/* Full-pixel RAW10, 37.125 MHz input clock, 1.782 Gbps per lane. */
+static const struct regval imx415_linear_10bit_3864x2192_1782M_regs[] = {
+	{0x3020, 0x00},
+	{0x3021, 0x00},
+	{0x3022, 0x00},
+	{0x3024, 0xCA},
+	{0x3025, 0x08},
+	{0x3028, 0x26},
+	{0x3029, 0x02},
+	{0x302C, 0x00},
+	{0x302D, 0x00},
+	{0x3033, 0x04},
+	{0x3050, 0x08},
+	{0x3051, 0x00},
+	{0x3054, 0x19},
+	{0x3058, 0x3E},
+	{0x3060, 0x25},
+	{0x3064, 0x4A},
+	{0x30CF, 0x00},
+	{0x3115, 0x00},
+	{0x3118, 0xC0},
+	{0x3119, 0x00},
+	{0x311A, 0xE0},
+	{0x311B, 0x00},
+	{0x3260, 0x01},
+	{0x4001, 0x03},
+	{0x4002, 0x00},
+	{0x400C, 0x01},
+	{0x4018, 0xB7},
+	{0x401A, 0x67},
+	{0x401C, 0x6F},
+	{0x401E, 0xDF},
+	{0x401F, 0x01},
+	{0x4020, 0x6F},
+	{0x4022, 0xCF},
+	{0x4023, 0x00},
+	{0x4024, 0x6F},
+	{0x4026, 0xB7},
+	{0x4028, 0x5F},
+	{0x4074, 0x00},
 	{REG_NULL, 0x00},
 };
 
@@ -2101,6 +2144,28 @@ static const struct imx415_mode supported_modes[] = {
 		.reg_list = imx415_linear_10bit_1284x720_891M_regs_4lane,
 		.hdr_mode = NO_HDR,
 		.mipi_freq_idx = 1,
+		.bpp = 10,
+		.vc[PAD0] = 0,
+		.xvclk = IMX415_XVCLK_FREQ_37M,
+	},
+	{
+		/* DT capture_mode 12: 74.25 MHz / (550 * 2250) = 60 Hz. */
+		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+		.width = 3864,
+		.height = 2192,
+		.max_fps = {
+			.numerator = 1,
+			.denominator = 60,
+		},
+		.exp_def = 0x08ca - 0x08,
+		/* 712.8 Mpixel/s at a line period of 550 / 74.25 MHz. */
+		.hts_def = 5280,
+		.vts_def = 0x08ca,
+		.vts_min = 0x08ca,
+		.global_reg_list = imx415_global_10bit_3864x2192_regs,
+		.reg_list = imx415_linear_10bit_3864x2192_1782M_regs,
+		.hdr_mode = NO_HDR,
+		.mipi_freq_idx = 3,
 		.bpp = 10,
 		.vc[PAD0] = 0,
 		.xvclk = IMX415_XVCLK_FREQ_37M,
@@ -4087,6 +4152,10 @@ static int imx415_probe(struct i2c_client *client,
 			imx415->capture_mode = 0;
 			dev_warn(dev, "No capture mode specified, using mode 0\n");
 		}
+		/* Keep the mode ID used by the deployed 4K60 overlay. */
+		if (imx415->supported_modes == supported_modes &&
+		    imx415->capture_mode == 12)
+			imx415->capture_mode = ARRAY_SIZE(supported_modes) - 1;
 		if (imx415->capture_mode >= imx415->cfg_num) {
 			dev_err(dev, "Invalid capture mode %u (mode count %u)\n",
 				imx415->capture_mode, imx415->cfg_num);

@@ -187,3 +187,23 @@ sudo reboot
 git diff lubancat-base -- drivers arch
 git log --oneline --decorate
 ```
+
+## CAM0 4K60 纯采集
+
+在鲁班猫 4 V1、Linux 6.1.172 上完成 3840×2160 短测。CIF RAW10 为 60 FPS，ISP NV12 约 59.5 FPS。直接使用 MPP 编码完成 600 帧、10 秒的 4K60 MP4。测试数据及异常重启监测见 [问题记录](问题记录/README.md#4k60-实机短测)。
+
+启用原厂 CAM0 4K30 overlay 后，编译并安装 4K60 外置驱动。
+
+```bash
+make CC=aarch64-linux-gnu-gcc all overlay
+sudo bash install-dev.sh --4k60
+sudo reboot
+```
+
+开机后分别验证原始帧和 ISP 输出。
+
+```bash
+v4l2-ctl -d /dev/video0 --stream-mmap=6 --stream-count=180 --stream-to=/dev/null --stream-poll
+v4l2-ctl -d /dev/video11 --get-fmt-video
+v4l2-ctl -d /dev/video11 --stream-mmap=6 --stream-count=180 --stream-to=/dev/null --stream-poll
+```

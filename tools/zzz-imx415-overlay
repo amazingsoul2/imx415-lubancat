@@ -10,7 +10,8 @@ FIRMWARE = Path('/boot/firmware')
 CACHE = Path('/usr/local/share/imx415-lubancat')
 PREFIX = 'rk3588s-lubancat-4-cam0-imx415-'
 HD = PREFIX + '1280x720-90fps-dev-overlay.dtbo'
-MANAGED = {HD, PREFIX + 'dev-overlay.dtbo'}
+UHD60 = PREFIX + '3840x2160-60fps-dev-overlay.dtbo'
+MANAGED = {HD, UHD60, PREFIX + 'dev-overlay.dtbo'}
 CAM = '/i2c@fea90000/dcphy0-imx415@1a'
 
 
@@ -35,6 +36,9 @@ def verify(base, overlays, selected):
         if selected.name == HD:
             expect(CAM, 'rockchip,imx415-capture-mode', '10', 'i')
             expect(CAM, 'rockchip,camera-module-lens-name', 'IR0147-50IRC-8M-F20-720p90')
+        if selected.name == UHD60:
+            expect(CAM, 'rockchip,imx415-capture-mode', '12', 'i')
+            expect(CAM + '/port/endpoint', 'data-lanes', '1 2 3 4', 'i')
 
 
 def restore(firmware, cache, config, check_only=False):
