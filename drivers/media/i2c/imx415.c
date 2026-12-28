@@ -62,7 +62,7 @@
 #include "cam-sleep-wakeup.h"
 #endif
 
-#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x0f)
+#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x10)
 
 #ifndef V4L2_CID_DIGITAL_GAIN
 #define V4L2_CID_DIGITAL_GAIN		V4L2_CID_GAIN
@@ -2328,6 +2328,27 @@ static const struct imx415_mode supported_modes[] = {
 		.reg_list = imx415_linear_10bit_3864x2192_2079M_regs,
 		.hdr_mode = NO_HDR,
 		.mipi_freq_idx = 5,
+		.bpp = 10,
+		.vc[PAD0] = 0,
+		.xvclk = IMX415_XVCLK_FREQ_37M,
+	},
+	{
+		/* capture_mode 14: 4K90 link with >= 1 ms vertical blank. */
+		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+		.width = 3864,
+		.height = 2192,
+		.max_fps = {
+			.numerator = 671,
+			.denominator = 56250,
+		},
+		.exp_def = 2420 - 8,
+		.hts_def = 4685,
+		.vts_def = 2420,
+		.vts_min = 2420,
+		.global_reg_list = imx415_global_10bit_3864x2192_regs,
+		.reg_list = imx415_linear_10bit_3864x2192_2376M_regs,
+		.hdr_mode = NO_HDR,
+		.mipi_freq_idx = 4,
 		.bpp = 10,
 		.vc[PAD0] = 0,
 		.xvclk = IMX415_XVCLK_FREQ_37M,

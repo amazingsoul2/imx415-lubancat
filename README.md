@@ -220,7 +220,7 @@ v4l2-ctl -d /dev/video11 --stream-mmap=6 --stream-count=180 --stream-to=/dev/nul
 
 驱动 00.01.0f 将 4K90 的已验证 RX skew=1 设置为默认值，该版本已编译，待安装后复验。使用 `--4k90` 选择模式 11，`--4k82` 选择模式 13。4K60 保留模式 12。安装前需启用原厂 CAM0 4K30 overlay 并检查后台监测。
 
-在线 ISP 输入尺寸错误、自动回读缺缓冲后 DMA 槽地址覆盖等问题及实测日志摘要见[问题记录](问题记录/README.md#4k90-cif-和-rkisp-联合跟踪)。故障定位与彩色输出的持续帧率仍需验收。
+在线 ISP 输入尺寸错误（[#14](https://github.com/amazingsoul2/imx415-lubancat/issues/14)）、自动回读缺缓冲后 DMA 槽地址覆盖（[#15](https://github.com/amazingsoul2/imx415-lubancat/issues/15)）的实测日志摘要见[问题记录](问题记录/README.md#4k90-cif-和-rkisp-联合跟踪)。故障定位与彩色输出的持续帧率仍需验收。
 
 ```mermaid
 flowchart LR
@@ -232,3 +232,22 @@ flowchart LR
     F -->|缓冲区归还| E
     E --> G[缺缓冲恢复时槽地址覆盖]
 ```
+
+### 在线 ISP 长消隐对照
+
+模式 14（`--4k84`）复用 4K90 的 2.376 Gbps/lane 接收配置与 HMAX=366，将 VMAX 默认值与最小值设为 2420。理论帧率为 83.830 FPS，垂直消隐为 228 行、约 1.124 ms。驱动 00.01.10 和对应 overlay 已通过板端编译、离线合并校验，实际出帧待验证。
+
+```bash
+make CC=aarch64-linux-gnu-gcc all overlay
+sudo bash install-dev.sh --4k84
+sudo reboot
+```
+
+开机后确认后台监测运行，再执行 240 帧 NV12 在线短测，脚本会记录 VBLANK、帧序号、帧率与内核日志，并恢复临时参数。
+
+```bash
+systemctl --user is-active imx415-board-monitor.service
+sudo python3 tools/test-4k90-readback.py --online
+```
+
+恢复模式 11 时使用 `sudo bash install-dev.sh --4k90`，完成启动配置校验后重启。

@@ -291,3 +291,13 @@ tools/test-4k90-readback.py 新增 --raw-buffers，使用板端参考源码中�
 联合跟踪中第一个明确覆盖发生在 1704.559319 至 1704.572012。首次缺缓冲停 DMA 后，归还的 0xfd000000 出链并写入槽 0x128，随即恢复 DMA。收到 SOF 50 后，在 CIF 此帧完成中断之前，下一次归还又将 0xfc000000 出链并写入同一个 0x128，覆盖前一地址。0xfd000000 此后没有再入链或提交，最终两个槽都变为 0xff000000。[首次覆盖日志](4k90-nv12-output-compare-20261228-201151.log#L2453)
 
 用板上 6.1.172 的 Image 和 System.map 离线反汇编，确认 sditf_s_rx_buffer 在归还缓冲后调用 rkcif_assign_check_buffer_update_toisp，DMA 停止时随后以 is_only_enable=true 调用 rkcif_enable_dma_capture。该分支跳过重新初始化双缓冲地址。修复应检查归还回调与槽可替换时机，确保每个地址在链表、DMA 槽和 ISP 之间完成所有权交接，且 DMA 暂停后有可用地址即可可靠恢复。连续验证同时检查地址守恒、输出序列和帧率。板上 CONFIG_VIDEO_ROCKCHIP_CIF=y，只有 6.1.172 构建头文件，已找到的野火公开分支版本为 6.1.99，本地参考源码也与现有镜像的相关分支有差异。提交可部署内核修复前需要定位这块板所用的完整 6.1.172 源码。此次调查只读日志、镜像和参考源码，监测继续运行。
+
+#### 4K90 在线 ISP 长消隐对照准备
+
+2026-12-28，4K90 RAW10 实验代码与回读停流定位已推送 GitHub，提交 382cdc2。当前 [Issue #14](https://github.com/amazingsoul2/imx415-lubancat/issues/14) 跟踪在线 ISP 输入尺寸错误，[Issue #15](https://github.com/amazingsoul2/imx415-lubancat/issues/15) 跟踪 CIF DMA 缓冲区恢复异常。异常关机进展已更新至 Issue #9。
+
+复核 `imx415_set_fmt()` 会将 VBLANK 恢复到模式默认值，之前开流中扩大 VBLANK 的试验也被 3A 重写，因此添加独立模式 14。保持模式 11 的寄存器表、2.376 Gbps/lane、HMAX=366、RX ESC 极性 Y 和 skew=1，通过开流前的控制同步将 VMAX 设置为 2420。模式默认 VBLANK 和最小 VBLANK 均为 228 行，理论帧率 83.830 FPS、消隐 1.124 ms。长消隐用于验证 ISP 时序，后续恢复 90 FPS 需要重新满足帧周期要求。驱动版本 00.01.10，安装参数 `--4k84`。
+
+`tools/test-4k90-readback.py --online` 支持模式 11/14，临时关闭自动回读，记录开流前、开流中和停流后的 sensor VBLANK，执行 240 帧带超时的 4K NV12 采集并保存本轮内核日志。板端编译、vermagic、模式 11–14 overlay 离线合并、保护钩子回归和传感器控制只读探测均通过。运行中的模块仍为旧版本，监测 active，实机长消隐对照待安装重启。
+
+同时核对了运行设备树：`rkisp0-vir0` 的 `rockchip,hw` 指向已启用的 `rkisp@fdcb0000`；`rkisp-unite@fdcb0000`、联合 IOMMU 及独立 ISP1 当前 disabled。板端 System.map 存在 `rk3588_isp_unite_match_data`，参考 RK3588S DTS 也给出 `rockchip,hw = <&rkisp_unite>` 的联合用法，需同时禁用其他独立 ISP HW 和虚拟节点。后续可进行独立的联合 ISP 对照，并适配可能变化的 `/proc` 统计节点；硬件实际吞吐与彩色输出待验。先进行单 ISP 长消隐测试，以确定消隐调整本身的影响。
